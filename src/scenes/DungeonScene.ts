@@ -163,7 +163,8 @@ import { AbilityTreeUI } from '../ui/AbilityTreeUI';
 import { GameManualUI } from '../ui/GameManualUI';
 import { PickpocketUI, type PickpocketLoot } from '../ui/PickpocketUI';
 import { net, type CoopEnemy, type CoopLoot } from '../net/NetClient';
-import { getServerUrl, MULTIPLAYER_ENABLED } from '../net/serverConfig';
+import { getServerUrl, MULTIPLAYER_ENABLED, shouldReachGameServer } from '../net/serverConfig';
+import { touchState } from '../kiosk/touchState';
 
 interface Chest { sprite: Phaser.GameObjects.Image; itemId: string; questItemId?: string; opened: boolean; locked: boolean; x: number; y: number; }
 interface Shrine { sprite: Phaser.GameObjects.Image; used: boolean; x: number; y: number; }
@@ -2196,6 +2197,11 @@ export class DungeonScene extends Phaser.Scene {
       const m = this.input2.move('p1');
       let mvx = m.x;
       let mvy = m.y;
+      const touch = touchState.isVisible() ? touchState.consume() : null;
+      if (touch && (touch.move.x || touch.move.y) && mvx === 0 && mvy === 0) {
+        mvx = touch.move.x;
+        mvy = touch.move.y;
+      }
       // hold left mouse in the play area to walk toward the cursor (keyboard wins)
       const ptr = this.input.activePointer;
       if (mvx === 0 && mvy === 0 && ptr.isDown && ptr.x >= PLAY_AREA_X && ptr.x < PLAY_AREA_X + PLAY_AREA_WIDTH) {
@@ -2221,13 +2227,20 @@ export class DungeonScene extends Phaser.Scene {
         this.magicQueued = false;
         p1.tryMagic(time);
       }
-      if (this.input2.isDown('p1', 'attack')) p1.tryMelee(time);
-      if (this.input2.justDown('p1', 'magic')) p1.tryMagic(time);
-      if (this.input2.justDown('p1', 'use')) this.interact(p1);
-      if ((this.input2.justDown('p1', 'dodge') || this.input2.padJustDown('p1', 'dodge')) && p1.tryDodge(time)) { this.spawnDodgeFx(p1); this.dodgePowers(p1, time); }
+      if (touch && (touch.aim.x || touch.aim.y)) {
+        p1.faceTo(touch.aim.x, touch.aim.y);
+        p1.tryMelee(time);
+        this.activeIdx = 0;
+      }
+      if (this.input2.isDown('p1', 'attack') || touch?.attack) p1.tryMelee(time);
+      if (this.input2.justDown('p1', 'magic') || (touch && touchState.justPressed('magic'))) p1.tryMagic(time);
+      if (this.input2.justDown('p1', 'use') || (touch && touchState.justPressed('use'))) this.interact(p1);
+      if (touch && touchState.justPressed('potion')) this.drinkHealthPotion(p1);
+      if ((this.input2.justDown('p1', 'dodge') || this.input2.padJustDown('p1', 'dodge') || (touch && touchState.justPressed('dash'))) && p1.tryDodge(time)) { this.spawnDodgeFx(p1); this.dodgePowers(p1, time); }
       this.handleAbilityInput(p1, time);
       this.handleActiveInput(p1, time);
       this.checkLowHealth(p1);
+      if (touch) touchState.endFrame();
     }
     if (p1) p1.tick(time, delta);
 
@@ -6106,7 +6119,7 @@ export class DungeonScene extends Phaser.Scene {
 
   /** Link to the standalone game server (single + multiplayer both connect). */
   private connectToServer(): void {
-    if (!MULTIPLAYER_ENABLED) return;
+    if (!MULTIPLAYER_ENABLED || !shouldReachGameServer()) return;
     const p0 = this.players[0];
     net.onAnnounce = (text) => { if (text) this.showBark(`Server Admin: ${text}`, 5200, 'event', '#ffae42'); };
     net.onGrant = (gold, itemId) => this.applyAdminGrant(gold, itemId);
@@ -6730,6 +6743,21 @@ export class DungeonScene extends Phaser.Scene {
       if (d < LOCKPICK_REACH && d < bd) { bd = d; best = a; }
     }
     return best;
+  }
+
+  /** Drink the first health potion in the bag (tablet POT button). */
+  private drinkHealthPotion(player: Hero): void {
+    const item = player.inventory.firstConsumable('health');
+    if (!item) {
+      this.showBark('No health potions left.', 1800, 'system');
+      return;
+    }
+    const r = player.inventory.consume(item);
+    if (!r.consumed) return;
+    player.heal(r.heal);
+    player.restoreMana(r.mana);
+    audio.sfx('potion');
+    this.syncHudData();
   }
 
   private interact(player: Hero): void {

@@ -16,7 +16,7 @@ export class ProxyAIProvider implements AIProvider {
   }
 
   async complete(req: AIRequest): Promise<string> {
-    const res = await fetch('/api/ai/complete', {
+    const res = await fetch('api/ai/complete', {
       method: 'POST',
       signal: AbortSignal.timeout(AI_FETCH_TIMEOUT_MS),
       headers: { 'Content-Type': 'application/json' },
@@ -29,6 +29,8 @@ export class ProxyAIProvider implements AIProvider {
       }),
     });
     if (!res.ok) throw new Error(`Proxy ${res.status}`);
+    const ct = res.headers.get('content-type') ?? '';
+    if (!ct.includes('application/json')) throw new Error('Proxy offline');
     const data = await res.json();
     return (data.text ?? '').trim();
   }

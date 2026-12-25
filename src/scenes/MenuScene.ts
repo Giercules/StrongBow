@@ -3,7 +3,7 @@ import { GAME_WIDTH, GAME_HEIGHT } from '../core/constants';
 import { C } from '../rendering/Palette';
 import { makeButton } from '../ui/uiHelpers';
 import { MenuPad, FocusList } from '../ui/MenuPad';
-import { getServerUrl, setServerUrl } from '../net/serverConfig';
+import { getServerUrl, setServerUrl, shouldReachGameServer } from '../net/serverConfig';
 import { audio } from '../systems/AudioSystem';
 import { aiService } from '../ai/AIService';
 import { GameManualUI } from '../ui/GameManualUI';
@@ -186,6 +186,15 @@ export class MenuScene extends Phaser.Scene {
     const httpFromWs = (u: string) => u.replace(/^ws:\/\//, 'http://').replace(/^wss:\/\//, 'https://').replace(/\/+$/, '');
     let serverState: 'checking' | 'up' | 'down' = 'checking';
     const checkServer = async (): Promise<void> => {
+      // Static / kiosk hosts have no game server. Skip the probe so the
+      // browser never logs a failed fetch or WebSocket on the title screen.
+      if (!shouldReachGameServer()) {
+        if (serverState !== 'down') {
+          serverState = 'down';
+          serverStatus.setIdle('SOLO', 'OFFLINE');
+        }
+        return;
+      }
       const ctl = new AbortController();
       const to = setTimeout(() => ctl.abort(), 2500);
       try {

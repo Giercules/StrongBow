@@ -198,7 +198,7 @@ export const MANUAL_PAGES: ManualPage[] = [
     title: 'How to Play',
     kind: 'text',
     body: [
-      'Move with WASD (P1) or the Arrow keys (P2), or hold the left mouse button to walk toward the cursor. Or plug in a GAMEPAD: left stick / D-Pad moves, A attacks, X magic, B use, Y dodge, RB ability, RT steal (Thief pickpocket).',
+      'Move with WASD (P1) or the Arrow keys (P2), or hold the left mouse button to walk toward the cursor. On a tablet, the left on-screen stick moves and the right stick aims and fires; ATK, MAG, USE, DASH and POT sit above the aim stick. Or plug in a GAMEPAD: left stick / D-Pad moves, A attacks, X magic, B use, Y dodge, RB ability, RT steal (Thief pickpocket).',
       'Hold attack to strike — each hero differs: Vanguard cleaves, Warden bludgeons, Thief looses arrows, Arcanist and Necromancer hurl bolts.',
       'Tap magic for an attack (costs mana). Use / interact opens chests (all LOCKED now — spend an Iron Key, or have a THIEF handy to pick them free; a Thief HIRED at the Fighters Guild works the lock just as well as playing one, so long as they are close by) and lights shrines.',
       'Every action is REBINDABLE in Settings -> Keys (both players): move, attack, magic, use, DODGE, class ABILITY, and STEAL. Default dodge is Space and ability is F.',

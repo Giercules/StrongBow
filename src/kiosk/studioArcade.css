@@ -1,0 +1,243 @@
+/* StudioArcade kiosk chrome — HTML overlay so touch targets stay ≥48 CSS px
+   even when the Phaser canvas is letterboxed or scaled. */
+
+#sa-kiosk {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  font-family: "MedievalSharp", Georgia, "Trebuchet MS", system-ui, serif;
+}
+
+#sa-kiosk button {
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+.sa-btn {
+  position: absolute;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 2px solid #cfa64e;
+  border-radius: 10px;
+  background: rgba(8, 10, 18, 0.88);
+  color: #ffe9a0;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow: 0 0 12px rgba(255, 210, 74, 0.22);
+  cursor: pointer;
+}
+
+.sa-btn:active {
+  background: rgba(42, 28, 10, 0.95);
+}
+
+#sa-arcade-btn {
+  top: max(4px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  min-width: 118px;
+  height: 48px;
+}
+
+#sa-controls-btn {
+  top: max(4px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  min-width: 118px;
+  height: 48px;
+}
+
+#sa-controls-overlay {
+  pointer-events: auto;
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(3, 5, 12, 0.78);
+  padding: 16px;
+}
+
+#sa-controls-overlay.open {
+  display: flex;
+}
+
+.sa-panel {
+  width: min(560px, 100%);
+  max-height: min(92vh, 720px);
+  overflow: auto;
+  background: #0a1020;
+  border: 2px solid #cfa64e;
+  border-radius: 12px;
+  padding: 18px 18px 16px;
+  color: #f0f4ff;
+  box-shadow: 0 0 28px rgba(0, 0, 0, 0.55);
+}
+
+.sa-panel h2 {
+  margin: 0 0 10px;
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 22px;
+  color: #f0d27a;
+  text-align: center;
+}
+
+.sa-panel h3 {
+  margin: 14px 0 6px;
+  font-size: 14px;
+  color: #cfa64e;
+  letter-spacing: 0.08em;
+}
+
+.sa-panel p,
+.sa-panel li {
+  font-size: 14px;
+  line-height: 1.45;
+  color: #d5dcf0;
+}
+
+.sa-panel ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.sa-touch-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.sa-touch-row button {
+  min-width: 72px;
+  min-height: 48px;
+  border-radius: 8px;
+  border: 1.5px solid #8a6418;
+  background: #141c38;
+  color: #f0f4ff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sa-touch-row button.active {
+  border-color: #ffd24a;
+  background: #2a3358;
+  color: #ffe9a0;
+}
+
+#sa-controls-close {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 16px;
+  border-radius: 10px;
+  border: 2px solid #cfa64e;
+  background: #2e6b34;
+  color: #f0f4ff;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+#sa-touch {
+  position: absolute;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+}
+
+#sa-touch.visible {
+  display: block;
+}
+
+.sa-stick {
+  pointer-events: auto;
+  position: absolute;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: rgba(8, 12, 24, 0.42);
+  border: 2px solid rgba(207, 166, 78, 0.7);
+  touch-action: none;
+}
+
+.sa-stick .knob {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  left: 50%;
+  top: 50%;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  background: rgba(255, 210, 74, 0.55);
+  border: 2px solid #ffe9a0;
+  pointer-events: none;
+}
+
+#sa-stick-move {
+  left: max(12px, env(safe-area-inset-left), 22vw);
+  bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+#sa-stick-aim {
+  right: max(12px, env(safe-area-inset-right), 24vw);
+  bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.sa-actions {
+  pointer-events: none;
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right), 24vw);
+  bottom: calc(156px + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: repeat(3, 56px);
+  gap: 8px;
+}
+
+.sa-actions button {
+  pointer-events: auto;
+  width: 56px;
+  height: 56px;
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: 12px;
+  border: 2px solid #cfa64e;
+  background: rgba(8, 10, 18, 0.82);
+  color: #ffe9a0;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  touch-action: none;
+}
+
+.sa-actions button:active,
+.sa-actions button.held {
+  background: rgba(80, 52, 12, 0.95);
+}
+
+@media (max-width: 760px), (orientation: portrait) {
+  .sa-stick {
+    width: 118px;
+    height: 118px;
+  }
+  #sa-stick-move {
+    left: max(12px, env(safe-area-inset-left));
+  }
+  #sa-stick-aim {
+    right: max(12px, env(safe-area-inset-right));
+  }
+  .sa-actions {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(132px + env(safe-area-inset-bottom));
+    grid-template-columns: repeat(3, 52px);
+  }
+  .sa-actions button {
+    width: 52px;
+    height: 52px;
+  }
+}

@@ -95,6 +95,12 @@ Global: **O** settings · **H** manual · **F2** save/load window · **T**
 pickpocket (Thief, from stealth) · **Esc** close menu / quit. In town, stand next
 to a **gate** or **shopkeeper** and press **Use** to descend or trade.
 
+**Tablet / touch:** left virtual stick moves · right stick aims and fires ·
+**ATK** attack · **MAG** magic · **USE** interact · **DASH** dodge · **POT**
+health potion. Touch controls appear automatically on touch devices and can be
+toggled from the **CONTROLS** button. **← ARCADE** returns to the StudioArcade
+hub (`../index.html`).
+
 **Gamepad:** left stick / D-Pad move · **A** attack · **X** magic · **B** use ·
 **Y** dodge · **RB** ability (Thief: toggle sneak) · **RT** steal (Thief
 pickpocket) · **LB** inventory · **Start** settings · **Select** manual. Menus —

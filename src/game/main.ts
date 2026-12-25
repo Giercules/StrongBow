@@ -2,9 +2,19 @@ import Phaser from 'phaser';
 import { createGameConfig } from './config';
 import { applyViewportSize, GAME_WIDTH, GAME_HEIGHT } from '../core/constants';
 
+function viewportBox(): { w: number; h: number } {
+  const app = document.getElementById('app');
+  return {
+    w: app?.clientWidth || window.innerWidth,
+    h: app?.clientHeight || window.innerHeight,
+  };
+}
+
 // Match the canvas to the browser window before the game boots so every scene's
-// create() lays out against the final size.
-applyViewportSize(window.innerWidth, window.innerHeight);
+// create() lays out against the final size. The StudioArcade chrome sits in a
+// reserved strip above #app so the ARCADE / CONTROLS buttons never cover the HUD.
+const bootBox = viewportBox();
+applyViewportSize(bootBox.w, bootBox.h);
 
 // Single global game instance.
 export const game = new Phaser.Game(createGameConfig());
@@ -18,7 +28,8 @@ let resizeRAF = 0;
 window.addEventListener('resize', () => {
   cancelAnimationFrame(resizeRAF);
   resizeRAF = requestAnimationFrame(() => {
-    applyViewportSize(window.innerWidth, window.innerHeight);
+    const box = viewportBox();
+    applyViewportSize(box.w, box.h);
     game.scale.setGameSize(GAME_WIDTH, GAME_HEIGHT);
     game.events.emit('viewportresize');
   });
