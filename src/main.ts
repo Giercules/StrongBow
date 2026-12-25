@@ -1,5 +1,8 @@
 import './style.css';
 import './game/main';
+import { mountStudioArcade } from './kiosk/studioArcade';
+
+mountStudioArcade();
 
 // Once Phaser injects its canvas, hide the HTML loading screen.
 const markBooted = () => {

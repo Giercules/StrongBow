@@ -2,13 +2,34 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>StrongBow</title>
     <meta name="description" content="StrongBow — an arcade top-down dungeon crawler." />
-    <!-- DnD-flavored fonts: Cinzel for grand titles, MedievalSharp for body text -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=MedievalSharp&display=swap" rel="stylesheet" />
+    <link rel="icon" href="./favicon.png" type="image/png" />
+    <!-- Self-hosted so the kiosk build stays fully offline (no Google Fonts CDN). -->
+    <style>
+      @font-face {
+        font-family: "Cinzel";
+        font-style: normal;
+        font-weight: 600;
+        font-display: swap;
+        src: url("./fonts/Cinzel-SemiBold.ttf") format("truetype");
+      }
+      @font-face {
+        font-family: "Cinzel";
+        font-style: normal;
+        font-weight: 800;
+        font-display: swap;
+        src: url("./fonts/Cinzel-ExtraBold.ttf") format("truetype");
+      }
+      @font-face {
+        font-family: "MedievalSharp";
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url("./fonts/MedievalSharp.ttf") format("truetype");
+      }
+    </style>
   </head>
   <body>
     <div id="app">

@@ -33,8 +33,12 @@ class AIService {
     if (provider === 'fallback') return { connected: false, provider };
     if (AI_USE_PROXY) {
       try {
-        const res = await fetch('/api/health', { signal: AbortSignal.timeout(4000) });
+        const res = await fetch('api/health', { signal: AbortSignal.timeout(4000) });
+        // Static hosts answer /api with 404 HTML. Treat anything but JSON as offline
+        // and never throw into the console.
         if (!res.ok) return { connected: false, provider };
+        const ct = res.headers.get('content-type') ?? '';
+        if (!ct.includes('application/json')) return { connected: false, provider };
         const data = await res.json();
         return { connected: !!data?.providers?.[provider], provider };
       } catch {

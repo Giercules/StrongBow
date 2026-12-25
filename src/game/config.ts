@@ -13,7 +13,7 @@ export function createGameConfig(): Phaser.Types.Core.GameConfig {
   return {
   type: Phaser.AUTO,
   parent: 'app',
-  input: { gamepad: true },
+  input: { gamepad: true, activePointers: 4 },
   width: GAME_WIDTH,
   height: GAME_HEIGHT,
   backgroundColor: '#03050c',
