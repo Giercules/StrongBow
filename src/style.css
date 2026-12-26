@@ -39,7 +39,14 @@ body {
 
 /* Phaser injects a <canvas> into #app. Keep crisp pixels and let it fill the
    whole window (the HUD panels are drawn at the canvas edges = window edges). */
+#app #strongbow-3d-canvas {
+  image-rendering: auto;
+  z-index: 0;
+}
+
 #app canvas {
+  position: relative;
+  z-index: 1;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   max-width: 100%;
