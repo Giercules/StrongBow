@@ -719,6 +719,17 @@ export class DungeonScene extends Phaser.Scene {
     this.spawnFamiliar();
     this.spawnRescueCage();
     if (this.level.town) this.spawnLodgeTrophies();
+    if (this.level.id === 'town') {
+      // Interactive Training Dummies in the Fighters Guild yard (test arrows, spells, pets & dmg numbers!)
+      for (const [dx, dy] of [[33, 28], [36, 28], [39, 28]] as [number, number][]) {
+        const d = new Monster(this, dx * TILE_SIZE + TILE_SIZE / 2, dy * TILE_SIZE + TILE_SIZE / 2, 'grunt', 9999);
+        d.isDummy = true;
+        d.maxHealth = 9999;
+        d.health = 9999;
+        this.monsters.push(d);
+        this.monsterGroup.add(d);
+      }
+    }
     this.doorGraceUntil = this.time.now + 1600;
     if (this.level.town && !carry && !save) {
       // fresh campaign: each hero starts with 100 gold + a health & mana potion
@@ -861,7 +872,7 @@ export class DungeonScene extends Phaser.Scene {
       .setDepth(DEPTH.BARK - 1)
       .setAlpha(0);
     this.barkText = this.add
-      .text(PLAY_AREA_WIDTH / 2, GAME_HEIGHT - 34, '', {
+      .text(PLAY_AREA_WIDTH / 2, PLAY_AREA_WIDTH >= 680 ? GAME_HEIGHT - 74 : GAME_HEIGHT - 28, '', {
         fontFamily: 'MedievalSharp, "Trebuchet MS", cursive',
         fontSize: '12px',
         color: '#ffe9a8',
@@ -2209,6 +2220,8 @@ export class DungeonScene extends Phaser.Scene {
         hp: m.health,
         maxHp: m.maxHealth,
         scale: m.scaleX,
+        hurtFlash: m.isHurt(time),
+        isDummy: m.isDummy,
       });
     }
 
@@ -3190,7 +3203,7 @@ export class DungeonScene extends Phaser.Scene {
     this.vignette?.setPosition(PLAY_AREA_WIDTH / 2, GAME_HEIGHT / 2).setDisplaySize(PLAY_AREA_WIDTH, GAME_HEIGHT);
     this.edgeGrade?.setPosition(PLAY_AREA_WIDTH / 2, GAME_HEIGHT / 2).setDisplaySize(PLAY_AREA_WIDTH, GAME_HEIGHT);
     this.dangerVeil?.setPosition(PLAY_AREA_WIDTH / 2, GAME_HEIGHT / 2).setDisplaySize(PLAY_AREA_WIDTH, GAME_HEIGHT);
-    this.barkText?.setPosition(PLAY_AREA_WIDTH / 2, GAME_HEIGHT - 40);
+    this.barkText?.setPosition(PLAY_AREA_WIDTH / 2, PLAY_AREA_WIDTH >= 680 ? GAME_HEIGHT - 74 : GAME_HEIGHT - 28);
     if (this.mmImage) {
       const px = PLAY_AREA_WIDTH - this.mmCW - 12;
       this.mmImage.setPosition(px, this.mmY);
@@ -4809,7 +4822,7 @@ export class DungeonScene extends Phaser.Scene {
     else this.chainBolt(owner, best, cd, time, chains - 1, hit);
   }
 
-  // ---- minimap ----
+  // ---- minimap (upgraded larger, crisp, road/shop/gate-readable RPG minimap) ----
   private buildMinimap(): void {
     const W = this.level.width;
     const H = this.level.height;
@@ -4818,43 +4831,94 @@ export class DungeonScene extends Phaser.Scene {
     cv.width = W;
     cv.height = H;
     const c2 = cv.getContext('2d')!;
-    c2.fillStyle = 'rgba(8,10,18,0.88)';
+    c2.fillStyle = 'rgba(12, 14, 26, 0.94)';
     c2.fillRect(0, 0, W, H);
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         const tile = t[y][x];
         if (tile === Tile.VOID) continue;
         c2.fillStyle =
-          tile === Tile.WALL ? '#2d3558'
-          : tile === Tile.WATER ? '#1d6b9e'
-          : tile === Tile.GRASS ? '#3e6a32'
-          : tile === Tile.SAND ? '#b89a5a'
-          : tile === Tile.LAVA ? '#d9531e'
+          tile === Tile.WALL ? '#3a4668'
+          : tile === Tile.WATER ? '#2ea8e0'
+          : tile === Tile.GRASS ? '#4ca84a'
+          : tile === Tile.SAND ? '#dcb673'
+          : tile === Tile.LAVA ? '#ef5a24'
+          : tile === Tile.POISON ? '#58c94b'
+          : tile === Tile.ICE ? '#8ee3ff'
           : tile === Tile.EXIT ? '#ffd24a'
-          : tile === Tile.LOCKED_DOOR ? '#c06bff'
-          : '#7d7564';
+          : tile === Tile.LOCKED_DOOR ? '#e879f9'
+          : '#8a8272';
         c2.fillRect(x, y, 1, 1);
+      }
+    }
+    // Paint cobblestone roads, bridges, fountain, shops & realm portals right onto the minimap!
+    for (const d of this.level.decor ?? []) {
+      const dx = Math.round(d.x);
+      const dy = Math.round(d.y);
+      if (d.key === 'road' || d.key === 'desert-road') {
+        c2.fillStyle = '#e8d8bc';
+        c2.fillRect(dx, dy, 1, 1);
+      } else if (d.key === 'bridge-plank') {
+        c2.fillStyle = '#c48148';
+        c2.fillRect(dx, dy, 1, 1);
+      } else if (d.key === 'fountain') {
+        c2.fillStyle = '#7dd3fc';
+        c2.fillRect(dx - 1, dy - 1, 3, 3);
+      } else if (d.key.startsWith('house-roof-')) {
+        c2.fillStyle = d.key.includes('red') ? '#e05555'
+          : d.key.includes('blue') ? '#4b86e8'
+          : d.key.includes('green') ? '#3ab56b'
+          : d.key.includes('teak') ? '#c47a40'
+          : '#7b8aa3';
+        c2.fillRect(dx, dy, 1, 1);
+      }
+    }
+    for (const s of this.level.spawns ?? []) {
+      if (s.kind === 'door') {
+        c2.fillStyle = '#fde047';
+        c2.fillRect(s.x - 1, s.y - 1, 2, 2);
+      } else if (s.kind === 'portal') {
+        c2.fillStyle = '#38bdf8';
+        c2.fillRect(s.x - 1, s.y - 1, 2, 2);
       }
     }
     const key = 'minimap-bg';
     if (this.textures.exists(key)) this.textures.remove(key);
     this.textures.addCanvas(key, cv);
-    const cw = 122;
-    const ch = Math.round((cw * H) / W);
-    const px = PLAY_AREA_WIDTH - cw - 14;
-    const py = 14;
-    this.mmImage = this.add.image(px, py, key).setOrigin(0, 0).setScrollFactor(0).setDepth(DEPTH.OVERLAY - 6).setDisplaySize(cw, ch).setAlpha(0.9);
+    const compact = PLAY_AREA_WIDTH < 680;
+    const maxW = compact ? 132 : 166;
+    const maxH = compact ? 124 : 146;
+    let cw = maxW;
+    let ch = Math.round((cw * H) / W);
+    if (ch > maxH) {
+      ch = maxH;
+      cw = Math.round((ch * W) / H);
+    }
+    const px = PLAY_AREA_WIDTH - cw - 12;
+    const py = 12;
+    this.mmImage = this.add
+      .image(px, py, key)
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(DEPTH.OVERLAY - 6)
+      .setDisplaySize(cw, ch)
+      .setAlpha(0.94);
     const b = this.add.graphics().setScrollFactor(0).setDepth(DEPTH.OVERLAY - 5);
-    // Soft drop shadow + double burnished-gold bezel + corner rivets
-    b.fillStyle(0x000000, 0.45);
-    b.fillRoundedRect(px - 3, py - 2, cw + 8, ch + 8, 5);
-    b.lineStyle(3, 0x3a2812, 1);
-    b.strokeRoundedRect(px - 3, py - 3, cw + 6, ch + 6, 4);
-    b.lineStyle(1.5, 0xd4ad52, 0.95);
-    b.strokeRoundedRect(px - 1, py - 1, cw + 2, ch + 2, 3);
-    b.fillStyle(0xffe08a, 1);
-    for (const [rx, ry] of [[px - 2, py - 2], [px + cw, py - 2], [px - 2, py + ch], [px + cw, py + ch]]) {
-      b.fillRect(rx, ry, 2, 2);
+    // Warm velvet drop shadow + double burnished-gold RPG bezel + corner studs
+    b.fillStyle(0x090b16, 0.6);
+    b.fillRoundedRect(px - 4, py - 3, cw + 10, ch + 10, 6);
+    b.lineStyle(3.5, 0x3f2b14, 1);
+    b.strokeRoundedRect(px - 3, py - 3, cw + 6, ch + 6, 5);
+    b.lineStyle(1.8, 0xe2bc62, 0.98);
+    b.strokeRoundedRect(px - 1, py - 1, cw + 2, ch + 2, 4);
+    b.fillStyle(0xfff0b3, 1);
+    for (const [rx, ry] of [
+      [px - 2, py - 2],
+      [px + cw - 1, py - 2],
+      [px - 2, py + ch - 1],
+      [px + cw - 1, py + ch - 1],
+    ]) {
+      b.fillRect(rx, ry, 3, 3);
     }
     this.mmBorder = b;
     this.mmX = px;
@@ -4878,9 +4942,7 @@ export class DungeonScene extends Phaser.Scene {
     g.clear();
     const mapX = (wx: number): number => this.mmX + (wx / (this.level.width * TILE_SIZE)) * this.mmCW;
     const mapY = (wy: number): number => this.mmY + (wy / (this.level.height * TILE_SIZE)) * this.mmCH;
-    // Generators stay hidden until a hero explores near them, so each level is a
-    // hunt — only a few show at a time instead of the whole map being given away.
-    const REVEAL = 116; // px (~7 tiles) sight radius
+    const REVEAL = 132;
     for (const gn of this.generators) {
       if (!gn.alive) continue;
       if (!this.foundGens.has(gn)) {
@@ -4892,17 +4954,30 @@ export class DungeonScene extends Phaser.Scene {
         }
       }
       if (!this.foundGens.has(gn)) continue;
-      g.fillStyle(0xc06bff, 1);
-      g.fillRect(mapX(gn.x) - 1, mapY(gn.y) - 1, 2, 2);
+      g.fillStyle(0xd946ef, 1);
+      g.fillRect(mapX(gn.x) - 1.5, mapY(gn.y) - 1.5, 3, 3);
     }
     if (this.boss && this.bossAlive) {
-      g.fillStyle(0xe0392e, 1);
-      g.fillCircle(mapX(this.boss.x), mapY(this.boss.y), 2.5);
+      const bx = mapX(this.boss.x);
+      const by = mapY(this.boss.y);
+      g.fillStyle(0xffffff, 0.9);
+      g.fillCircle(bx, by, 4.2);
+      g.fillStyle(0xef4444, 1);
+      g.fillCircle(bx, by, 3.0);
     }
     for (const a of this.allies) {
       if (!a.alive) continue;
-      g.fillStyle(a.isPlayer ? 0x5fe06a : 0x4fa3ff, 1);
-      g.fillCircle(mapX(a.x), mapY(a.y), a.isPlayer ? 2.2 : 1.6);
+      const ax = mapX(a.x);
+      const ay = mapY(a.y);
+      if (a.isPlayer) {
+        g.fillStyle(0xffffff, 0.95);
+        g.fillCircle(ax, ay, 4.0);
+        g.fillStyle(0x22c55e, 1);
+        g.fillCircle(ax, ay, 2.8);
+      } else {
+        g.fillStyle(0x38bdf8, 1);
+        g.fillCircle(ax, ay, 2.2);
+      }
     }
   }
 
@@ -6229,69 +6304,76 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   private floatDamage(x: number, y: number, amount: number, crit: boolean): void {
-    // Arcade hit number with attitude. Four escalating tiers (chip · solid ·
-    // heavy · CRIT) so the player reads the *size* of a hit peripherally,
-    // without ever having to actually parse the digits mid-fight.
+    // 3D-projected floating damage numbers — crisp, never hidden by 2D-ignore,
+    // with escalating size/color tiers + 3D hit sparks & golden crit shockwave!
+    const sp = DioramaEngine.get().projectWorldToScreen(x, y, 1.35);
+    DioramaEngine.get().spawnSpellBurst(x, y, crit ? 0xffd24a : 0xfff8dc, crit ? 14 : 7, crit ? 3.8 : 2.5);
+    if (crit) DioramaEngine.get().spawnRing(x, y, 1.6, 0xffd24a);
+
     const tier = crit ? 3 : amount >= 45 ? 2 : amount >= 18 ? 1 : 0;
-    const color = ['#f0f4ff', '#ffd24a', '#ff7a1e', '#fff0a0'][tier];
-    const size = [16, 21, 27, 34][tier];
-    const label = crit ? `${amount}!` : `${amount}`;
-    // Crits arc out sideways instead of straight up — the diverging paths keep a
-    // flurry of numbers legible instead of stacking into a column of mush.
-    const jitterX = Phaser.Math.Between(-7, 7);
-    const driftX = crit ? Phaser.Math.Between(-26, 26) : jitterX * 1.6;
+    const color = ['#ffffff', '#ffe066', '#ff8a2a', '#fff0a0'][tier];
+    const size = [16, 20, 25, 32][tier];
+    const label = crit ? `CRIT ${amount}!` : `${amount}`;
+    const jitterX = Phaser.Math.Between(-10, 10);
+    const driftX = crit ? Phaser.Math.Between(-28, 28) : jitterX * 1.4;
     const t = this.add
-      .text(x + jitterX, y - 12, label, {
+      .text(sp.x + jitterX, sp.y, label, {
         fontFamily: 'Cinzel, Georgia, serif',
         fontSize: `${size}px`,
         color,
         fontStyle: 'bold',
-        stroke: crit ? '#6a1c00' : '#12080a',
-        strokeThickness: crit ? 7 : 4,
+        stroke: crit ? '#6a1c00' : '#1c120a',
+        strokeThickness: crit ? 6 : 4,
       })
       .setOrigin(0.5)
-      .setDepth(y + 50 + tier)
+      .setScrollFactor(0)
+      .setDepth(DEPTH.OVERLAY + 12 + tier)
       .setScale(0.35);
-    t.setShadow(0, 3, crit ? '#ff6a10' : '#000000', crit ? 9 : 4, true, true);
-    if (crit) t.setAngle(Phaser.Math.Between(-11, 11));
+    t.setShadow(0, 2, crit ? '#ff6a10' : '#000000', crit ? 8 : 4, true, true);
+    if (crit) t.setAngle(Phaser.Math.Between(-9, 9));
 
-    // pop -> overshoot -> settle -> arc away + fade
-    this.tweens.add({ targets: t, scale: crit ? 1.5 : 1.2, duration: crit ? 150 : 120, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: t, scale: 1, delay: crit ? 150 : 120, duration: 110, ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: t, scale: crit ? 1.38 : 1.18, duration: crit ? 140 : 110, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: t, scale: 1, delay: crit ? 140 : 110, duration: 100, ease: 'Quad.easeOut' });
     this.tweens.add({
       targets: t,
-      x: x + jitterX + driftX,
-      y: y - (crit ? 54 : 36),
+      x: sp.x + jitterX + driftX,
+      y: sp.y - (crit ? 56 : 38),
       alpha: 0,
-      delay: crit ? 400 : 230,
-      duration: crit ? 680 : 470,
+      delay: crit ? 460 : 280,
+      duration: crit ? 680 : 480,
       ease: 'Quad.easeIn',
       onComplete: () => t.destroy(),
     });
-    if (crit) {
-      // a gold flare behind the number so the crit owns its patch of screen
-      this.vfx.glow(x + jitterX, y - 16, { tint: 0xffd24a, scale: 1.6, life: 0.34, bias: 48 });
-    }
   }
 
   private floatPickup(x: number, y: number, text: string, color: string): void {
+    const sp = DioramaEngine.get().projectWorldToScreen(x, y, 1.45);
     const t = this.add
-      .text(x, y - 12, text, {
+      .text(sp.x, sp.y, text, {
         fontFamily: 'Cinzel, Georgia, serif',
         fontSize: '13px',
         color,
         fontStyle: 'bold',
         align: 'center',
-        stroke: '#000',
+        stroke: '#1a1108',
         strokeThickness: 4,
       })
       .setOrigin(0.5, 1)
-      .setDepth(y + 40)
+      .setScrollFactor(0)
+      .setDepth(DEPTH.OVERLAY + 11)
       .setScale(0.5);
     t.setShadow(0, 2, '#000000', 3, true, true);
     this.tweens.add({ targets: t, scale: 1.12, duration: 150, ease: 'Back.easeOut' });
     this.tweens.add({ targets: t, scale: 1, delay: 150, duration: 100, ease: 'Quad.easeOut' });
-    this.tweens.add({ targets: t, y: y - 46, alpha: 0, delay: 280, duration: 1000, ease: 'Quad.easeOut', onComplete: () => t.destroy() });
+    this.tweens.add({
+      targets: t,
+      y: sp.y - 44,
+      alpha: 0,
+      delay: 320,
+      duration: 950,
+      ease: 'Quad.easeOut',
+      onComplete: () => t.destroy(),
+    });
   }
 
   private tileAt(x: number, y: number): number {
@@ -8069,19 +8151,21 @@ export class DungeonScene extends Phaser.Scene {
     this.pushLog(text, kind, color !== '#ffe9a8' ? { color } : {});
     /* bark-pill-backdrop */
     if (!this.barkText) return;
-    this.barkText.setWordWrapWidth(Math.max(320, PLAY_AREA_WIDTH - 56), true);
-    this.barkText.setPosition(PLAY_AREA_WIDTH / 2, GAME_HEIGHT - 16);
+    const barkY = PLAY_AREA_WIDTH >= 680 ? GAME_HEIGHT - 62 : GAME_HEIGHT - 14;
+    const maxBarkW = PLAY_AREA_WIDTH >= 860 ? Math.min(460, PLAY_AREA_WIDTH - 480) : Math.max(280, PLAY_AREA_WIDTH - 40);
+    this.barkText.setWordWrapWidth(maxBarkW, true);
+    this.barkText.setPosition(PLAY_AREA_WIDTH / 2, barkY);
     this.barkText.setText(text).setAlpha(1).setColor(color);
     if (this.barkBg) {
       const bw = Math.min(PLAY_AREA_WIDTH - 24, Math.ceil(this.barkText.width) + 26);
       const bh = Math.ceil(this.barkText.height) + 12;
       const bx = PLAY_AREA_WIDTH / 2 - bw / 2;
-      const by = GAME_HEIGHT - 16 - bh + 6;
+      const by = barkY - bh + 6;
       this.barkBg.clear();
-      this.barkBg.fillStyle(0x070914, 0.84);
-      this.barkBg.fillRoundedRect(bx, by, bw, bh, 6);
-      this.barkBg.lineStyle(1.2, 0xcfa64e, 0.72);
-      this.barkBg.strokeRoundedRect(bx, by, bw, bh, 6);
+      this.barkBg.fillStyle(0x211913, 0.86);
+      this.barkBg.fillRoundedRect(bx, by, bw, bh, 10);
+      this.barkBg.lineStyle(1.5, 0xe8bd55, 0.92);
+      this.barkBg.strokeRoundedRect(bx, by, bw, bh, 10);
       this.barkBg.setAlpha(1);
       this.tweens.killTweensOf(this.barkBg);
       this.tweens.add({ targets: this.barkBg, alpha: 0, delay: Math.min(holdMs, 2600), duration: 700 });

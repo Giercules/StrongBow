@@ -73,6 +73,9 @@ export class Monster extends Phaser.Physics.Arcade.Sprite {
   maxHealth: number;
   alive = true;
   isBoss: boolean;
+  /** Interactive training dummy in Hearthwatch Town — never dies, never attacks, auto-heals. */
+  isDummy = false;
+  public isHurt(now: number): boolean { return now < this.hurtUntil; }
   private hpBar?: Phaser.GameObjects.Graphics;
 
   /** Stable network id for co-op enemy sync (assigned by the scene on spawn). */
@@ -336,6 +339,15 @@ export class Monster extends Phaser.Physics.Arcade.Sprite {
 
   tick(time: number, delta: number, heroes: Hero[]): void {
     if (!this.alive) return;
+    if (this.isDummy) {
+      const b = this.body as ArcadeBody | null;
+      b?.setVelocity(0, 0);
+      if (this.health < this.maxHealth && time > this.hurtUntil + 3500) {
+        this.health = Math.min(this.maxHealth, this.health + Math.ceil(this.maxHealth * 0.15));
+      }
+      if (this.health <= 1) this.health = this.maxHealth;
+      return;
+    }
     this.drawHpBar();
     this.updateAura(time);
     const body = this.body as ArcadeBody;
@@ -718,6 +730,7 @@ export class Monster extends Phaser.Physics.Arcade.Sprite {
   }
 
   private die(): void {
+    if (this.isDummy) { this.health = this.maxHealth; return; }
     if (!this.alive) return;
     this.alive = false;
     this.hpBar?.destroy();

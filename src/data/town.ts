@@ -14,15 +14,14 @@ const REALMS: { id: string; name: string }[] = [
   { id: 'undermaw_sanctum', name: 'Sanctum of the Undermaw' },
 ];
 
-// Hearthwatch is two districts divided by the river Hearthrun:
-//   UPPER HEARTHWATCH (north) — the civic quarter: the five shops, the fountain
-//   plaza with its hero statues, and the High Court where realms I–V open.
-//   LOWER HEARTHWATCH (south) — the commons: the market square, cottages with
-//   fenced gardens, a farmstead, a wayside shrine, and the Deep Court (VI–X).
-// Three bridges cross the river; four gatehouses lead out to the Wilds.
+// Hearthwatch — a tight, lively Echoes-of-Wisdom style village square.
+// Spawn sits directly in the bustling Central Fountain Plaza surrounded by
+// market stalls, streetlamps, flowerbeds, townsfolk, and all five shops within
+// an easy stroll. High Court (Realms I–V) rises just north of the Guild; the
+// sparkling Hearthrun brook and cozy cottages lead south to Deep Court (VI–X).
 export function buildTown(): LevelData {
-  const W = 104;
-  const H = 112;
+  const W = 72;
+  const H = 68;
   const tiles: number[][] = [];
   for (let y = 0; y < H; y++) tiles.push(new Array(W).fill(Tile.WALL));
   const decor: DecorDef[] = [];
@@ -39,526 +38,330 @@ export function buildTown(): LevelData {
   const roadSet = new Set<string>();
   const noFoliage = new Set<string>();
   const mark = (set: Set<string>, x: number, y: number) => set.add(`${x},${y}`);
-  /** Place a free-standing prop and keep grass tufts / trees from spawning under
-   *  it. Props are never placed on a building tile, so nothing lands on a roof
-   *  even if a structure later grows to overlap the spot. */
+
   const deco = (x: number, y: number, key: string) => {
-    if (inB(x, y) && tiles[y][x] === Tile.WALL) return;
+    if (!inB(x, y) || tiles[y][x] === Tile.WALL) return;
     decor.push({ x, y, key });
     mark(noFoliage, x, y);
   };
 
-  // ---- ground: moat ring, lawns, and the river Hearthrun ----
-  rect(3, 3, W - 4, H - 4, Tile.WATER);
-  rect(5, 5, W - 6, H - 6, Tile.FLOOR);
+  const pave = (x: number, y: number, key: 'road' | 'market-mat' = 'road') => {
+    if (!inB(x, y) || tiles[y][x] === Tile.WALL || tiles[y][x] === Tile.WATER) return;
+    const k = `${x},${y}`;
+    if (roadSet.has(k)) return;
+    roadSet.add(k);
+    mark(noFoliage, x, y);
+    decor.push({ x, y, key });
+  };
 
-  const cx = Math.floor(W / 2); // 52
-  const RIVER_Y0 = 52;
-  const RIVER_Y1 = 55;
-  rect(5, RIVER_Y0, W - 6, RIVER_Y1, Tile.WATER);
+  const roadH = (y: number, x0: number, x1: number, width = 3) => {
+    const half = Math.floor((width - 1) / 2);
+    for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) {
+      for (let dy = -half; dy <= half; dy++) pave(x, y + dy);
+    }
+  };
 
-  // ---- overworld gatehouses (N + W serve Upper, S + E serve Lower) ----
-  const WGATE_Y = 34;
-  const EGATE_Y = 75;
+  const roadV = (x: number, y0: number, y1: number, width = 3) => {
+    const half = Math.floor((width - 1) / 2);
+    for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) {
+      for (let dx = -half; dx <= half; dx++) pave(x + dx, y);
+    }
+  };
+
+  // ---- Ground: perimeter stone wall, sparkling moat, lush green village lawns ----
+  rect(2, 2, W - 3, H - 3, Tile.WATER);
+  rect(4, 4, W - 5, H - 5, Tile.GRASS);
+
+  const cx = Math.floor(W / 2); // 36
+  const PLAZA_CY = 32;
+  const BROOK_Y0 = 44;
+  const BROOK_Y1 = 46;
+  rect(4, BROOK_Y0, W - 5, BROOK_Y1, Tile.WATER);
+
+  // ---- Four Overworld Gatehouses & Moat Bridges ----
   const plank = (x: number, y: number) => {
     decor.push({ x, y, key: 'bridge-plank' });
     mark(noFoliage, x, y);
     mark(roadSet, x, y);
   };
   for (const bx of [cx - 1, cx, cx + 1]) {
-    setT(bx, 3, Tile.FLOOR); setT(bx, 4, Tile.FLOOR);
-    setT(bx, H - 5, Tile.FLOOR); setT(bx, H - 4, Tile.FLOOR);
-    rect(bx, 0, bx, 2, Tile.FLOOR);
-    rect(bx, H - 3, bx, H - 1, Tile.FLOOR);
-    plank(bx, 3); plank(bx, 4);
-    plank(bx, H - 5); plank(bx, H - 4);
+    rect(bx, 0, bx, 3, Tile.GRASS);
+    rect(bx, H - 4, bx, H - 1, Tile.GRASS);
+    plank(bx, 2); plank(bx, 3);
+    plank(bx, H - 4); plank(bx, H - 3);
   }
-  for (const by of [WGATE_Y - 1, WGATE_Y, WGATE_Y + 1]) {
-    setT(3, by, Tile.FLOOR); setT(4, by, Tile.FLOOR);
-    rect(0, by, 2, by, Tile.FLOOR);
-    plank(3, by); plank(4, by);
-  }
-  for (const by of [EGATE_Y - 1, EGATE_Y, EGATE_Y + 1]) {
-    setT(W - 5, by, Tile.FLOOR); setT(W - 4, by, Tile.FLOOR);
-    rect(W - 3, by, W - 1, by, Tile.FLOOR);
-    plank(W - 5, by); plank(W - 4, by);
+  const GATE_Y = PLAZA_CY + 2; // 34
+  for (const by of [GATE_Y - 1, GATE_Y, GATE_Y + 1]) {
+    rect(0, by, 3, by, Tile.GRASS);
+    rect(W - 4, by, W - 1, by, Tile.GRASS);
+    plank(2, by); plank(3, by);
+    plank(W - 4, by); plank(W - 3, by);
   }
   deco(cx, 1, 'town-gate');
   deco(cx, H - 2, 'town-gate');
-  deco(1, WGATE_Y, 'town-gate');
-  deco(W - 2, EGATE_Y, 'town-gate');
+  deco(1, GATE_Y, 'town-gate');
+  deco(W - 2, GATE_Y, 'town-gate');
   spawns.push({ kind: 'door', x: cx, y: 1, interiorId: 'overworld', dir: 'north', label: 'North Road' });
   spawns.push({ kind: 'door', x: cx, y: H - 2, interiorId: 'overworld', dir: 'south', label: 'South Road' });
-  spawns.push({ kind: 'door', x: 1, y: WGATE_Y, interiorId: 'overworld', dir: 'west', label: 'West Road' });
-  spawns.push({ kind: 'door', x: W - 2, y: EGATE_Y, interiorId: 'overworld', dir: 'east', label: 'East Road' });
+  spawns.push({ kind: 'door', x: 1, y: GATE_Y, interiorId: 'overworld', dir: 'west', label: 'West Road' });
+  spawns.push({ kind: 'door', x: W - 2, y: GATE_Y, interiorId: 'overworld', dir: 'east', label: 'East Road' });
 
-  // ---- three river bridges (centre high street + west + east lanes) ----
-  const riverBridge = (x0: number) => {
+  // ---- Three Lantern-Lit Wooden Bridges over the Hearthrun Brook ----
+  const brookBridge = (x0: number) => {
     for (let x = x0; x <= x0 + 2; x++) {
-      for (let y = RIVER_Y0; y <= RIVER_Y1; y++) {
-        setT(x, y, Tile.FLOOR);
+      for (let y = BROOK_Y0; y <= BROOK_Y1; y++) {
+        setT(x, y, Tile.GRASS);
         plank(x, y);
       }
     }
-    decor.push({ x: x0 - 1, y: RIVER_Y0, key: 'chain' });
-    decor.push({ x: x0 + 3, y: RIVER_Y0, key: 'chain' });
-    decor.push({ x: x0 - 1, y: RIVER_Y1, key: 'chain' });
-    decor.push({ x: x0 + 3, y: RIVER_Y1, key: 'chain' });
+    deco(x0 - 1, BROOK_Y0 - 1, 'lamp-post');
+    deco(x0 + 3, BROOK_Y0 - 1, 'lamp-post');
+    deco(x0 - 1, BROOK_Y1 + 1, 'lamp-post');
+    deco(x0 + 3, BROOK_Y1 + 1, 'lamp-post');
   };
-  riverBridge(cx - 1); // high street bridge
-  riverBridge(22); // west lane
-  riverBridge(80); // east lane
+  brookBridge(cx - 1); // central plaza bridge
+  brookBridge(18);     // west cottage bridge
+  brookBridge(51);     // east cottage bridge
 
-  // ---- buildings ----
-  // `roof` is a colour short-name: red | blue | green | teak | slate | thatch.
-  // Three-course pitched roof (ridge/mid/eave) + half-timber walls. Prefer short
-  // wall stacks so the roof is ~40% of the silhouette (not a tall beige tower).
+  // Brook details: lilypads, toy ducks, reeds
+  for (const [lx, ly, k] of [
+    [10, 45, 'lilypad'], [14, 44, 'reeds'], [26, 45, 'lilypad'], [29, 45, 'duck'],
+    [32, 44, 'lilypad'], [42, 45, 'duck'], [45, 44, 'lilypad'], [48, 45, 'reeds'],
+    [58, 45, 'lilypad'], [62, 44, 'reeds'],
+  ] as [number, number, string][]) {
+    decor.push({ x: lx, y: ly, key: k });
+  }
+
+  // ---- House builder: cozy pitched-roof cottages & trade halls ----
   type HouseOpts = { signGlyph?: string; chimneyAt?: 'left' | 'right' };
-  const house = (x0: number, y0: number, x1: number, y1: number, roof: string, opts?: HouseOpts | string) => {
-    const o: HouseOpts = typeof opts === 'string' ? { signGlyph: opts } : (opts ?? {});
+  const house = (x0: number, y0: number, x1: number, y1: number, roof: string, opts?: HouseOpts) => {
+    const o = opts ?? {};
     rect(x0, y0, x1, y1, Tile.WALL);
     const doorX = Math.floor((x0 + x1) / 2);
     const w = x1 - x0 + 1;
-    const wallTop = y0 + 3; // first wall row under the eave
-    const wallBot = y1 - 1;
-    const wallRows = Math.max(0, wallBot - wallTop + 1);
-    // One window course for cottages, two for halls (even spacing, never on posts).
-    const windowRows = new Set<number>();
-    if (wallRows >= 4) {
-      windowRows.add(wallTop + 1);
-      if (wallRows >= 6) windowRows.add(wallTop + Math.floor(wallRows * 0.55));
-    } else if (wallRows >= 2) {
-      windowRows.add(wallTop + 1);
-    }
+    const roofRows = Math.min(3, Math.max(2, Math.floor((y1 - y0 + 1) * 0.45)));
     for (let x = x0; x <= x1; x++) {
-      decor.push({ x, y: y0, key: `house-roof-${roof}` });
-      decor.push({ x, y: y0 + 1, key: `house-mid-${roof}` });
-      decor.push({ x, y: y0 + 2, key: `house-eave-${roof}` });
-    }
-    for (let y = y0 + 3; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
+      for (let ry = 0; ry < roofRows; ry++) {
+        decor.push({ x, y: y0 + ry, key: `house-roof-${roof}` });
+      }
+      for (let y = y0 + roofRows; y <= y1; y++) {
         const edge = x === x0 || x === x1;
         let key = 'house-wall';
         if (y === y1) key = 'house-base';
-        else if (y === y0 + 3) key = 'house-beam';
+        else if (y === y0 + roofRows) key = 'house-beam';
         else if (edge) key = 'house-post';
-        // Windows: skip door column and adjacent, keep a regular bay rhythm.
-        else if (
-          windowRows.has(y) &&
-          Math.abs(x - doorX) > 1 &&
-          (x - x0) % 2 === 1
-        ) key = 'house-window';
+        else if (Math.abs(x - doorX) > 1 && (x - x0) % 2 === 1) key = 'house-window';
         decor.push({ x, y, key });
       }
     }
     decor.push({ x: doorX, y: y1, key: 'house-door' });
-    const chimX = o.chimneyAt === 'right' ? x1 - (w >= 8 ? 2 : 1) : x0 + (w >= 8 ? 2 : 1);
+    const chimX = o.chimneyAt === 'right' ? x1 - (w >= 7 ? 2 : 1) : x0 + (w >= 7 ? 2 : 1);
     decor.push({ x: chimX, y: y0, key: 'chimney' });
-    // Sign hangs under the eave on the wall plate (beam row), not mid-roof.
-    if (o.signGlyph) decor.push({ x: Math.min(x1 - 1, doorX + 2), y: y0 + 3, key: `shop-sign-${o.signGlyph}` });
-    for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) mark(noFoliage, x, y);
+    if (o.signGlyph) {
+      decor.push({ x: Math.min(x1 - 1, doorX + 2), y: y0 + roofRows, key: `shop-sign-${o.signGlyph}` });
+    }
+    for (let y = y0 - 1; y <= y1 + 1; y++) {
+      for (let x = x0 - 1; x <= x1 + 1; x++) mark(noFoliage, x, y);
+    }
   };
 
-  // ======================= UPPER HEARTHWATCH (civic) =======================
-  // Merchant's Row — five trade houses share a 3-tile cobbled forecourt (y=19–21).
-  // Buildings sit on a common front line so eaves and doors align.
-  house(15, 10, 25, 18, 'slate', { signGlyph: 'anvil', chimneyAt: 'right' });
-  spawns.push({ kind: 'door', x: 20, y: 18, interiorId: 'interior_forge', label: "Brunda's Forge" });
-  house(32, 10, 42, 18, 'green', { signGlyph: 'vial' });
-  spawns.push({ kind: 'door', x: 37, y: 18, interiorId: 'interior_apothecary', label: 'The Green Vial' });
-  house(48, 9, 60, 18, 'red', { signGlyph: 'sword', chimneyAt: 'right' });
-  spawns.push({ kind: 'door', x: 54, y: 18, interiorId: 'interior_guild', label: 'Fighters Guild' });
-  house(65, 10, 76, 18, 'teak', { signGlyph: 'tankard' });
-  spawns.push({ kind: 'door', x: 70, y: 18, interiorId: 'interior_tankard', label: 'The Gilded Tankard' });
-  house(82, 10, 92, 18, 'blue', { signGlyph: 'coin', chimneyAt: 'right' });
-  spawns.push({ kind: 'door', x: 87, y: 18, interiorId: 'interior_lodge', label: "Heroes' Lodge" });
+  // =================== VILLAGE SQUARE & FIVE TRADE SHOPS ===================
+  // All five shops frame the Central Fountain Plaza within a 10-tile stroll!
 
-  // Forge yard (west of row): fenced work-court off the forecourt.
-  for (let fx = 14; fx <= 27; fx++) { if (fx < 19 || fx > 21) deco(fx, 24, 'fence-h'); }
-  for (let fy = 19; fy <= 23; fy++) deco(13, fy, 'fence-v');
-  deco(16, 22, 'anvil');
-  deco(15, 20, 'wood-pile');
-  deco(17, 23, 'crate');
-  deco(14, 22, 'barrel');
-  deco(26, 22, 'brazier');
+  // 1. Fighters Guild (North of plaza, crimson roof)
+  house(31, 18, 41, 24, 'red', { signGlyph: 'sword', chimneyAt: 'right' });
+  spawns.push({ kind: 'door', x: 36, y: 24, interiorId: 'interior_guild', label: 'Fighters Guild' });
+  deco(32, 25, 'banner');
+  deco(40, 25, 'banner');
+  deco(30, 24, 'weapon-rack');
+  deco(42, 24, 'training-dummy');
 
-  // Apothecary garden between forge and guild.
-  deco(28, 22, 'flower-bed');
-  deco(30, 23, 'flower-bed');
-  deco(43, 22, 'flower-bed');
-  deco(29, 24, 'town-bush');
-  deco(44, 24, 'crop-row');
+  // 2. Brunda's Forge (Northwest of plaza, slate roof)
+  house(18, 19, 27, 25, 'slate', { signGlyph: 'anvil', chimneyAt: 'left' });
+  spawns.push({ kind: 'door', x: 22, y: 25, interiorId: 'interior_forge', label: "Brunda's Forge" });
+  deco(19, 26, 'anvil');
+  deco(25, 26, 'brazier');
+  deco(17, 25, 'wood-pile');
+  deco(26, 27, 'barrel');
 
-  // Guild training yard — racks and dummies stay inside the hedge.
-  for (let hx = 47; hx <= 61; hx++) deco(hx, 22, 'hedge');
-  deco(50, 23, 'training-dummy');
-  deco(58, 23, 'training-dummy');
-  deco(54, 24, 'weapon-rack');
-  deco(48, 24, 'weapon-rack');
-  deco(60, 24, 'weapon-rack');
+  // 3. The Green Vial Apothecary (West of plaza, emerald roof)
+  house(17, 29, 25, 35, 'green', { signGlyph: 'vial', chimneyAt: 'left' });
+  spawns.push({ kind: 'door', x: 21, y: 35, interiorId: 'interior_apothecary', label: 'The Green Vial' });
+  deco(18, 36, 'flower-bed');
+  deco(24, 36, 'flower-bed');
+  deco(16, 33, 'town-bush');
+  deco(26, 32, 'flower-bed');
 
-  // Tankard service court: barrels stacked against the wall, not on the road.
-  deco(64, 22, 'barrel');
-  deco(77, 22, 'barrel');
-  deco(66, 23, 'crate');
-  deco(75, 23, 'barrel');
-  deco(63, 24, 'brazier');
-  deco(78, 24, 'hay-bale');
+  // 4. The Gilded Tankard Tavern (Northeast of plaza, warm teak roof)
+  house(45, 19, 54, 25, 'teak', { signGlyph: 'tankard', chimneyAt: 'right' });
+  spawns.push({ kind: 'door', x: 49, y: 25, interiorId: 'interior_tankard', label: 'The Gilded Tankard' });
+  deco(46, 26, 'barrel');
+  deco(47, 26, 'barrel');
+  deco(52, 26, 'crate');
+  deco(53, 26, 'brazier');
+  deco(55, 24, 'hay-bale');
 
-  // Lodge garden: flowers and a bench — rest & stash live inside the lodge now.
-  deco(84, 22, 'flower-bed');
-  deco(91, 22, 'flower-bed');
-  deco(89, 24, 'town-bush');
-  deco(85, 24, 'tavern-stool');
-  deco(93, 22, 'tavern-stool');
-  deco(90, 23, 'signpost');
+  // 5. Heroes' Lodge (East of plaza, royal blue roof)
+  house(47, 29, 55, 35, 'blue', { signGlyph: 'coin', chimneyAt: 'right' });
+  spawns.push({ kind: 'door', x: 51, y: 35, interiorId: 'interior_lodge', label: "Heroes' Lodge" });
+  deco(48, 36, 'flower-bed');
+  deco(54, 36, 'flower-bed');
+  deco(46, 32, 'town-bush');
+  deco(56, 33, 'tavern-stool');
 
-  // Merchant's Row lamps at building gaps + a district sign west of the row.
-  for (const bx of [14, 27, 44, 62, 78, 94]) deco(bx, 20, 'lamp-post');
-  deco(12, 20, 'signpost');
+  // =================== COZY SIDE & COMMONS COTTAGES ===================
+  house(7, 22, 13, 27, 'blue', { chimneyAt: 'left' });
+  deco(8, 28, 'crop-row'); deco(11, 28, 'flower-bed');
 
-  // Side cottages sit on the west/east avenues with doors facing the street.
-  house(7, 24, 13, 30, 'blue');
-  deco(8, 31, 'crop-row');
-  deco(11, 31, 'crop-row');
-  deco(6, 27, 'town-bush');
-  deco(9, 32, 'flower-bed');
-  house(93, 24, 98, 30, 'green');
-  deco(94, 31, 'flower-bed');
-  deco(97, 27, 'town-bush');
-  deco(92, 32, 'town-bush');
+  house(59, 22, 65, 27, 'green', { chimneyAt: 'right' });
+  deco(60, 28, 'flower-bed'); deco(63, 28, 'crop-row');
 
-  // ---- fountain plaza (civic heart, south of Merchant's Row) ----
-  const fcx = cx;
-  const fcy = 30;
-  let poolSumX = 0;
-  let poolSumY = 0;
-  let poolN = 0;
-  for (let dy = -4; dy <= 4; dy++)
-    for (let dx = -5; dx <= 5; dx++) {
-      if ((dx * dx) / 27 + (dy * dy) / 17 <= 1) {
-        const px = fcx + dx;
-        const py = fcy + dy;
-        setT(px, py, Tile.WATER);
-        mark(noFoliage, px, py);
-        poolSumX += px;
-        poolSumY += py;
-        poolN++;
+  // South Commons cottages across the brook
+  house(8, 49, 15, 54, 'thatch', { chimneyAt: 'left' });
+  deco(9, 55, 'crop-row'); deco(12, 55, 'crop-row'); deco(16, 53, 'hay-bale');
+
+  house(22, 49, 28, 54, 'red', { chimneyAt: 'right' });
+  deco(23, 55, 'flower-bed'); deco(27, 55, 'barrel');
+
+  house(44, 49, 50, 54, 'blue', { chimneyAt: 'left' });
+  deco(45, 55, 'flower-bed'); deco(49, 55, 'crate');
+
+  house(56, 49, 63, 54, 'teak', { chimneyAt: 'right' });
+  deco(57, 55, 'wood-pile'); deco(61, 55, 'hay-bale');
+
+  // =================== COBBLESTONE ROADS & CENTRAL PLAZA ===================
+  // Central cobblestone square (x=28..44, y=26..39)
+  for (let y = 26; y <= 39; y++) {
+    for (let x = 28; x <= 44; x++) {
+      pave(x, y);
+    }
+  }
+  // Main arteries to all 4 Overworld Gates + Shop forecourts + Realm Courts
+  roadV(cx, 4, H - 5, 3);               // North-South High Street
+  roadH(GATE_Y, 4, W - 5, 3);           // East-West Avenue
+  roadH(27, 16, 56, 2);                 // Upper Shop Promenade (Forge -> Guild -> Tankard)
+  roadH(37, 18, 54, 2);                 // Lower Shop Promenade (Apothecary -> Plaza -> Lodge)
+  roadV(19, 27, 56, 2);                 // West Commons Lane
+  roadV(52, 27, 56, 2);                 // East Commons Lane
+
+  // =================== CENTRAL FOUNTAIN & LIVELY MARKET SQUARE ===================
+  // Sparkling central stone fountain right north of player spawn!
+  deco(cx, PLAZA_CY - 1, 'fountain'); // (36, 31)
+  // Decorative flowerbeds framing the fountain
+  deco(cx - 2, PLAZA_CY - 1, 'flower-bed');
+  deco(cx + 2, PLAZA_CY - 1, 'flower-bed');
+  deco(cx - 2, PLAZA_CY - 3, 'flower-bed');
+  deco(cx + 2, PLAZA_CY - 3, 'flower-bed');
+  // Hero statues flanking the Guild approach
+  deco(cx - 3, 27, 'statue');
+  deco(cx + 3, 27, 'statue');
+
+  // Glowing village streetlamps at the 4 corners of the plaza + avenues
+  for (const [lx, ly] of [
+    [30, 27], [42, 27], [30, 38], [42, 38],
+    [25, 28], [47, 28], [14, 32], [58, 32],
+  ] as [number, number][]) {
+    deco(lx, ly, 'lamp-post');
+  }
+
+  // Striped-awning Market Stalls right around the plaza (visible on frame 1!)
+  deco(32, 31, 'market-stall');
+  deco(40, 31, 'market-stall');
+  deco(31, 36, 'market-stall');
+  deco(41, 36, 'market-stall');
+  // Market props: wooden carts, barrels, crates, notice board, signpost
+  deco(32, 36, 'notice-board');
+  deco(40, 37, 'cart');
+  deco(28, 32, 'barrel');
+  deco(44, 32, 'crate');
+  deco(28, 37, 'crate');
+  deco(44, 37, 'barrel');
+  deco(33, 28, 'tavern-stool');
+  deco(39, 28, 'tavern-stool');
+
+  // Cozy stone/wood garden fences & hedges framing the outer plaza edges
+  for (let fx = 10; fx <= 15; fx++) deco(fx, 30, 'fence-h');
+  for (let fx = 57; fx <= 62; fx++) deco(fx, 30, 'fence-h');
+  for (const [bx, by] of [
+    [27, 28], [45, 28], [27, 39], [45, 39],
+    [32, 41], [40, 41], [15, 41], [57, 41],
+  ] as [number, number][]) {
+    deco(bx, by, 'town-bush');
+  }
+
+  // =================== HIGH COURT (REALMS I–V) & DEEP COURT (VI–X) ===================
+  const court = (y: number, startIdx: number) => {
+    for (let x = 22; x <= 50; x++) {
+      for (let dy = -1; dy <= 1; dy++) pave(x, y + dy);
+    }
+    for (let i = 0; i < 5; i++) {
+      const r = REALMS[startIdx + i];
+      const x = 24 + i * 6;
+      spawns.push({ kind: 'portal', realmId: r.id, label: r.name, x, y });
+      deco(x - 2, y - 1, 'brazier');
+      deco(x + 2, y - 1, 'brazier');
+    }
+    deco(21, y, 'pillar');
+    deco(51, y, 'pillar');
+    deco(cx, y - 2, 'banner');
+  };
+  court(11, 0); // High Court (Realms I–V) — easy stroll north past the Guild
+  court(59, 5); // Deep Court (Realms VI–X) — across the lantern bridge to the south
+
+  // =================== PLAYER SPAWN — RIGHT IN THE VILLAGE SQUARE! ===================
+  spawns.push({ kind: 'playerStart', x: cx, y: 35 });
+
+  // =================== LUSH OUTDOOR FOLIAGE & WILDFLOWERS ===================
+  const foliageOk = (x: number, y: number) => {
+    if (!inB(x, y)) return false;
+    if (tiles[y][x] !== Tile.GRASS) return false;
+    const k = `${x},${y}`;
+    if (roadSet.has(k) || noFoliage.has(k)) return false;
+    return true;
+  };
+  for (let y = 5; y < H - 5; y++) {
+    for (let x = 5; x < W - 5; x++) {
+      if (!foliageOk(x, y)) continue;
+      // Keep the plaza & courts neat; scatter trees on outer lawns
+      const nearCenter = x >= 16 && x <= 56 && y >= 15 && y <= 42;
+      const h = (x * 37 + y * 73) % 97;
+      if (!nearCenter && h < 5 && (x + y) % 3 === 0) {
+        deco(x, y, 'gnarled-oak');
+      } else if (h % 13 === 0) {
+        decor.push({ x, y, key: 'wildflowers' });
+      } else if (h % 11 === 0) {
+        decor.push({ x, y, key: 'grass-tuft' });
       }
     }
-  const poolCx = Math.round(poolSumX / poolN);
-  const poolCy = Math.round(poolSumY / poolN);
-  // Four corner pillars frame the plaza (outside the pool, on pavement).
-  for (const [px, py] of [
-    [fcx - 7, fcy - 5],
-    [fcx + 7, fcy - 5],
-    [fcx - 7, fcy + 5],
-    [fcx + 7, fcy + 5],
-  ] as [number, number][]) {
-    deco(px, py, 'pillar');
-    decor.push({ x: px, y: py - 1, key: 'banner' });
-  }
-  decor.push({ x: poolCx, y: poolCy, key: 'fountain' });
-  // Hero statues flank the north approach from Merchant's Row.
-  deco(48, 24, 'statue');
-  deco(56, 24, 'statue');
-  // Low hedges define the plaza edge without blocking the high street.
-  for (const hx of [44, 45, 46, 47, 58, 59, 60, 61]) {
-    deco(hx, 25, 'hedge');
-    deco(hx, 36, 'hedge');
-  }
-  for (const [lx, ly] of [[43, 25], [62, 25], [43, 36], [62, 36]] as [number, number][]) deco(lx, ly, 'lamp-post');
-  deco(45, 27, 'flower-bed');
-  deco(60, 27, 'flower-bed');
-  deco(45, 34, 'flower-bed');
-  deco(60, 34, 'flower-bed');
-  // Benches sit on plaza pavement, not in the pool.
-  deco(47, 32, 'tavern-stool');
-  deco(57, 32, 'tavern-stool');
-  deco(52, 37, 'quest-board');
-
-  // ---- roads (after buildings so pavement never runs through them) ----
-  // Street hierarchy:
-  //   3-tile mains — high street + gate avenues + bridges (match gatehouses)
-  //   2-tile secondaries — merchant forecourt, market spines, cottage lanes
-  //   2-tile service — farm tracks, shrine spurs
-  const roadTile = (x: number, y: number) => {
-    if (!inB(x, y) || tiles[y][x] !== Tile.FLOOR) return;
-    const k = `${x},${y}`;
-    if (roadSet.has(k)) return;
-    roadSet.add(k);
-    decor.push({ x, y, key: 'road' });
-    mark(noFoliage, x, y);
-  };
-  /** Axis-aligned line of given half-width (total width = 2*half + 1 when odd center). */
-  const roadV = (xCenter: number, y0: number, y1: number, width: number) => {
-    const half = Math.floor((width - 1) / 2);
-    const x0 = xCenter - half;
-    const x1 = xCenter - half + width - 1;
-    for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++)
-      for (let x = x0; x <= x1; x++) roadTile(x, y);
-  };
-  const roadH = (yCenter: number, x0: number, x1: number, width: number) => {
-    const half = Math.floor((width - 1) / 2);
-    const y0 = yCenter - half;
-    const y1 = yCenter - half + width - 1;
-    for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++)
-      for (let y = y0; y <= y1; y++) roadTile(x, y);
-  };
-  const roadRect = (x0: number, y0: number, x1: number, y1: number) => {
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) roadTile(x, y);
-  };
-
-  // High street: 3 tiles, centered on cx (matches north/south gates + bridges).
-  roadV(cx, 5, H - 6, 3);
-  // West avenue (Upper) and east avenue (Lower): 3 tiles, match gatehouses.
-  roadH(WGATE_Y, 5, W - 6, 3);
-  roadH(EGATE_Y, 5, W - 6, 3);
-  // Merchant's Row forecourt: full 3-tile band in front of shop doors.
-  roadH(20, 14, 94, 3);
-  // Short 2-tile aprons from forecourt to each shop door.
-  for (const sx of [20, 37, 54, 70, 87]) roadV(sx, 18, 20, 2);
-  // Fountain plaza paving — continuous band around the pool, flush with high street.
-  roadRect(43, 25, 62, 36);
-
-  // ---- descent gate courts (I–V in Upper, VI–X in Lower) ----
-  const GATE_XS = [24, 39, 54, 69, 84];
-  const court = (y: number, first: number) => {
-    // 3-tile deep court terrace the full width of the five gates.
-    roadRect(GATE_XS[0] - 5, y - 3, GATE_XS[4] + 5, y + 2);
-    for (let i = 0; i < 5; i++) {
-      const x = GATE_XS[i];
-      const r = REALMS[first + i];
-      spawns.push({ kind: 'portal', realmId: r.id, label: r.name, x, y });
-      // Brazier pair per gate, on the court edge (not on the portal tile).
-      deco(x - 2, y + 1, 'brazier');
-      deco(x + 2, y + 1, 'brazier');
-      if (i > 0) decor.push({ x: (GATE_XS[i - 1] + x) >> 1, y: y - 2, key: 'banner' });
-      mark(noFoliage, x, y);
-    }
-    // Approach spur from high street is already 3-wide via roadV.
-    deco(GATE_XS[0] - 6, y, 'lamp-post');
-    deco(GATE_XS[4] + 6, y, 'lamp-post');
-    deco(GATE_XS[0] - 4, y + 2, 'statue');
-    deco(GATE_XS[4] + 4, y + 2, 'statue');
-  };
-  court(44, 0); // High Court (realms I–V) — closer to plaza for a tight civic core
-  court(97, 5); // Deep Court (realms VI–X)
-
-  // ======================= LOWER HEARTHWATCH (commons) =====================
-  spawns.push({ kind: 'playerStart', x: 54, y: 58 });
-
-  // ---- market square (west commons): paved 3×3 module off the high street ----
-  roadRect(16, 62, 38, 70);
-  roadV(27, 60, 71, 2); // market spine (2-wide)
-  roadH(61, 38, 53, 2); // spur from high street into the market (meets 3-wide N-S)
-  deco(24, 60, 'quest-board');
-  deco(19, 63, 'stall-red');
-  deco(26, 63, 'stall-blue');
-  deco(33, 63, 'stall-red');
-  deco(18, 67, 'stall-blue');
-  deco(27, 67, 'well');
-  deco(35, 66, 'cart');
-  deco(36, 69, 'crate');
-  deco(37, 69, 'barrel');
-  deco(16, 69, 'hay-bale');
-  deco(20, 70, 'barrel');
-  deco(40, 62, 'lamp-post');
-  deco(15, 62, 'lamp-post');
-  deco(17, 64, 'brazier');
-  deco(34, 64, 'brazier');
-  deco(22, 69, 'tavern-stool');
-  deco(30, 69, 'tavern-stool');
-  deco(14, 64, 'signpost');
-
-  // ---- cottage lane (east commons): two homes, shared garden, 2-tile lane ----
-  house(62, 58, 72, 64, 'thatch', { chimneyAt: 'right' });
-  house(78, 58, 88, 64, 'teak');
-  roadH(66, 60, 90, 2); // cottage lane (2-wide, flush doors at y=64)
-  roadV(75, 64, 66, 2); // garden gate gap between the pair
-  // Fence encloses the garden south of the lane only (not through the road).
-  for (let fx = 62; fx <= 88; fx++) {
-    if (fx >= 74 && fx <= 76) continue;
-    deco(fx, 70, 'fence-h');
-  }
-  for (let fy = 67; fy <= 69; fy++) {
-    deco(61, fy, 'fence-v');
-    deco(89, fy, 'fence-v');
-  }
-  deco(64, 68, 'flower-bed');
-  deco(68, 68, 'flower-bed');
-  deco(82, 68, 'flower-bed');
-  deco(86, 68, 'flower-bed');
-  deco(66, 69, 'town-bush');
-  deco(84, 69, 'town-bush');
-  deco(75, 68, 'well');
-  deco(72, 69, 'wood-pile');
-  deco(78, 69, 'wood-pile');
-  deco(62, 66, 'lamp-post');
-  deco(88, 66, 'lamp-post');
-
-  // ---- farmstead (south-west): barn + paddock, 2-tile track from east avenue ----
-  house(14, 80, 24, 86, 'thatch', { chimneyAt: 'right' });
-  roadV(19, EGATE_Y, 79, 2); // farm track (2-wide, matches avenue)
-  roadH(79, 19, 28, 2); // apron in front of the barn
-  // Paddock fence east of the barn with a centered gate.
-  for (let fx = 28; fx <= 44; fx++) {
-    if (fx !== 35 && fx !== 36) deco(fx, 80, 'fence-h');
-    deco(fx, 88, 'fence-h');
-  }
-  for (let fy = 81; fy <= 87; fy++) {
-    deco(27, fy, 'fence-v');
-    deco(45, fy, 'fence-v');
-  }
-  for (const [hx, hy] of [[30, 83], [34, 85], [38, 82], [42, 85]] as [number, number][]) deco(hx, hy, 'hay-bale');
-  for (const [cx2, cy2] of [[32, 82], [39, 84], [35, 86], [43, 83]] as [number, number][]) deco(cx2, cy2, 'crop-row');
-  deco(40, 87, 'cart');
-  deco(25, 82, 'wood-pile');
-  deco(13, 80, 'signpost');
-  deco(36, 81, 'well');
-
-  // ---- south hamlet: three cottages on a 2-tile cobbled lane ----
-  house(42, 79, 50, 84, 'red');
-  house(57, 79, 65, 84, 'thatch', { chimneyAt: 'right' });
-  house(90, 79, 97, 84, 'slate');
-  roadH(86, 40, 98, 2); // hamlet lane (2-wide)
-  // Connect high street down to the hamlet lane.
-  roadV(cx, 84, 86, 3);
-  for (const [gx, gy] of [[41, 81], [51, 81], [56, 81], [66, 81], [89, 81], [98, 81]] as [number, number][])
-    deco(gx, gy, 'town-bush');
-  deco(46, 85, 'flower-bed');
-  deco(61, 85, 'flower-bed');
-  deco(93, 85, 'flower-bed');
-  deco(53, 82, 'well');
-  deco(67, 83, 'wood-pile');
-  deco(40, 85, 'barrel');
-  deco(88, 85, 'cart');
-  for (const lx of [45, 62, 94]) deco(lx, 87, 'lamp-post');
-
-  // ---- wayside shrine (south-east): paved court off the hamlet lane ----
-  roadRect(79, 82, 85, 86);
-  roadV(82, 86, 90, 2);
-  deco(79, 82, 'pillar');
-  deco(85, 82, 'pillar');
-  deco(79, 86, 'pillar');
-  deco(85, 86, 'pillar');
-  deco(82, 83, 'idol');
-  decor.push({ x: 82, y: 81, key: 'banner' });
-  decor.push({ x: 80, y: 81, key: 'banner' });
-  deco(80, 85, 'flower-bed');
-  deco(84, 85, 'flower-bed');
-  deco(81, 84, 'candle');
-  deco(83, 84, 'candle');
-  deco(77, 84, 'lamp-post');
-  deco(87, 84, 'lamp-post');
-  deco(78, 87, 'altar');
-
-  // ---- river Hearthrun: promenade, moorings, wetland edges ----
-  roadH(RIVER_Y1 + 2, 40, 64, 2); // south-bank riverside walk (2-wide)
-  const nearBridge = (x: number) => Math.abs(x - cx) <= 5 || Math.abs(x - 23) <= 4 || Math.abs(x - 81) <= 4;
-  for (let x = 8; x <= W - 9; x += 5) {
-    if (nearBridge(x)) continue;
-    // Keep reeds on the river bank tiles, not on roads/promenade.
-    if (!roadSet.has(`${x},${RIVER_Y0 - 1}`)) decor.push({ x, y: RIVER_Y0 - 1, key: (x % 10 === 0) ? 'cattail' : 'reeds' });
-    if (!roadSet.has(`${x + 2},${RIVER_Y1 + 1}`)) decor.push({ x: x + 2, y: RIVER_Y1 + 1, key: (x % 10 === 0) ? 'reeds' : 'cattail' });
-  }
-  for (const [lx, ly] of [[32, 53], [42, 54], [60, 54], [68, 53], [90, 53], [12, 54]] as [number, number][])
-    decor.push({ x: lx, y: ly, key: 'lilypad' });
-  for (const [rx, ry] of [[15, 51], [37, 51], [64, 51], [88, 51], [28, 56], [72, 56], [95, 56]] as [number, number][])
-    deco(rx, ry, 'shore-rock');
-  for (const [dx, dy] of [[45, 53], [70, 54], [18, 54], [58, 54]] as [number, number][])
-    decor.push({ x: dx, y: dy, key: 'duck' });
-  for (const mx of [22, 48, 57, 81]) deco(mx, RIVER_Y0 - 1, 'mooring-post');
-  for (const mx of [23, 52, 80]) deco(mx, RIVER_Y1 + 3, 'mooring-post');
-  deco(48, 50, 'signpost');
-  deco(56, 57, 'signpost');
-
-  // ---- moat-side rushes (on the water edge only) ----
-  for (let y = 8; y <= H - 9; y += 7) {
-    decor.push({ x: 5, y, key: 'reeds' });
-    decor.push({ x: W - 6, y: y + 3, key: 'reeds' });
   }
 
-  // ---- lamp posts along the high street (offset to the road edge, not mid-lane) ----
-  for (const [lx, ly] of [
-    [50, 22], [55, 22],
-    [50, 40], [55, 40],
-    [50, 48], [55, 48],
-    [50, 60], [55, 60],
-    [50, 80], [55, 92],
-    [50, 104],
-  ] as [number, number][]) deco(lx, ly, 'lamp-post');
-
-  // ---- foliage: perimeter orchard + restrained lawn plantings ----
-  const foliageOk = (x: number, y: number) =>
-    inB(x, y) && tiles[y][x] === Tile.FLOOR && !roadSet.has(`${x},${y}`) && !noFoliage.has(`${x},${y}`);
-  const tree = (x: number, y: number) => { if (foliageOk(x, y)) decor.push({ x, y, key: 'town-tree' }); };
-  const bush = (x: number, y: number) => { if (foliageOk(x, y)) decor.push({ x, y, key: 'town-bush' }); };
-  // Perimeter belt just inside the moat.
-  for (let x = 8; x <= W - 9; x += 7) {
-    tree(x, 7);
-    tree(x + 3, H - 8);
-  }
-  for (let y = 12; y <= H - 12; y += 8) {
-    tree(7, y);
-    tree(W - 8, y);
-  }
-  // Small orchards in open lawns (kept off streets and courts).
-  for (const [tx, ty] of [
-    [12, 38], [18, 40], [28, 38],
-    [76, 38], [84, 40], [92, 38],
-    [14, 48], [90, 48],
-    [20, 72], [34, 74], [70, 72],
-  ] as [number, number][]) tree(tx, ty);
-  // Riverside willows — set back from the bridges and promenade.
-  for (let x = 12; x <= W - 12; x += 11) {
-    if (nearBridge(x)) continue;
-    tree(x, RIVER_Y0 - 3);
-    tree(x + 5, RIVER_Y1 + 4);
-  }
-  for (const [bx, by] of [
-    [fcx - 10, fcy], [fcx + 10, fcy],
-    [30, 28], [74, 28],
-    [12, 48], [92, 48],
-    [46, 60], [58, 72],
-    [20, 88], [70, 90], [90, 92],
-  ] as [number, number][]) bush(bx, by);
-
-  // Sparse lawn tufts / wildflowers (lower density so props stay readable).
-  for (let y = 6; y < H - 6; y++) {
-    for (let x = 6; x < W - 6; x++) {
-      if (!foliageOk(x, y)) continue;
-      const h = (x * 13 + y * 29) % 29;
-      if (h === 0) decor.push({ x, y, key: 'grass-tuft' });
-      else if (h === 14) decor.push({ x, y, key: 'wildflowers' });
-    }
-  }
-
-  // ---- townsfolk (spread across both districts, standing on open floor) ----
+  // =================== LIVELY TOWNSFOLK AROUND THE SQUARE ===================
   const folk: [number, number, string, string, string?][] = [
-    // Upper Hearthwatch
-    [46, 32, 'Crier Bom', 'the booming town crier'],
-    [58, 33, 'Pib', 'a wandering lute-player'],
-    [40, 44, 'Garrick', 'an off-duty city watchman'],
-    [70, 22, 'Sella', 'a chambermaid from the Tankard'],
-    // Lower Hearthwatch
-    [24, 65, 'Old Maren', 'a stooped flower-seller'],
-    // Tomas gives the cross-town errand to Sunspire (his sister Amira).
-    [31, 68, 'Tomas', 'a fretful merchant fearing for his sister in the desert', 'tomas'],
-    [75, 67, 'Hesh', 'a hooded fortune-teller'],
-    [82, 85, 'Sister Vael', 'a road-worn pilgrim of the light'],
-    [30, 80, 'Farmer Wen', 'a sun-leathered farmhand'],
-    [60, 97, 'Warden Ost', 'the keeper of the Deep Court gates'],
+    // Right in the Central Fountain Plaza (visible on frame 1!)
+    [34, 33, 'Crier Bom', 'the booming town crier'],
+    [39, 32, 'Pib', 'a wandering lute-player'],
+    [33, 34, 'Old Maren', 'a cheerful flower-seller'],
+    [39, 34, 'Tomas', 'a fretful merchant fearing for his sister in the desert', 'tomas'],
+    // Flanking the shops & guild
+    [35, 26, 'Garrick', 'a vigilant city watchman'],
+    [48, 27, 'Sella', 'a friendly tavern keeper from the Tankard'],
+    [24, 27, 'Hesh', 'a hooded fortune-teller'],
+    // South Commons & Deep Court
+    [25, 48, 'Sister Vael', 'a road-worn pilgrim of the light'],
+    [48, 48, 'Farmer Wen', 'a sun-leathered farmhand'],
+    [40, 57, 'Warden Ost', 'the keeper of the Deep Court gates'],
   ];
-  folk.forEach(([x, y, label, role, npcId]) => spawns.push({ kind: 'npc', x, y, label, npcRole: role, npcId }));
+  folk.forEach(([x, y, label, role, npcId]) =>
+    spawns.push({ kind: 'npc', x, y, label, npcRole: role, npcId }),
+  );
 
+  // Welcome coins sparkling near the fountain
   for (const [x, y] of [
-    [50, 58],
-    [58, 58],
-    [52, 61],
-    [56, 61],
-  ] as [number, number][])
+    [34, 37],
+    [38, 37],
+  ] as [number, number][]) {
     pickups.push({ kind: 'coin', x, y, coin: 30 });
+  }
 
   return {
     id: 'town',
@@ -575,7 +378,7 @@ export function buildTown(): LevelData {
     subtitle: 'Hearthwatch — the last free town above the Undermaw.',
     chapter: 'Hearthwatch',
     story:
-      'Welcome to Hearthwatch, the last free town above the Undermaw. Upper Hearthwatch holds the shops, the fountain plaza and the High Court gates (realms I–V); cross the river Hearthrun to Lower Hearthwatch for the market, the farmstead and the Deep Court (realms VI–X).',
+      'Welcome to Hearthwatch! All five trade shops, the market stalls, and the central fountain frame the village square. Head north past the Guild for the High Court (Realms I–V), or cross the Hearthrun bridges south for the Deep Court (Realms VI–X).',
   };
 }
 

@@ -39,7 +39,7 @@ export class MenuScene extends Phaser.Scene {
     this.add.image(cx, GAME_HEIGHT / 2, 'fx-vignette').setDisplaySize(GAME_WIDTH, GAME_HEIGHT).setDepth(9).setAlpha(0.24);
 
     // darkened plate behind the menu buttons for readability
-    this.add.rectangle(cx, 294, 236, 174, 0x0b172a, 0.52).setStrokeStyle(2, 0xf0d27a, 0.85).setDepth(9.2);
+    this.add.rectangle(cx, 294, 244, 178, 0x211913, 0.78).setStrokeStyle(2.5, 0xe8bd55, 0.95).setDepth(9.2);
 
     const frame = this.add.graphics().setDepth(9.3);
     frame.lineStyle(4, 0x2a1c0a, 1); frame.strokeRect(10, 10, GAME_WIDTH - 20, GAME_HEIGHT - 20);

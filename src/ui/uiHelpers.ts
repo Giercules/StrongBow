@@ -57,7 +57,7 @@ export interface Modal {
 export function framedPanel(scene: Phaser.Scene, w: number, h: number, title: string): Modal {
   const cx = PLAY_AREA_WIDTH / 2;
   const cy = GAME_HEIGHT / 2;
-  const container = scene.add.container(0, 0).setDepth(PLAY_AREA_UI_DEPTH);
+  const container = scene.add.container(0, 0).setScrollFactor(0).setDepth(PLAY_AREA_UI_DEPTH);
 
   const backdrop = scene.add.rectangle(cx, cy, PLAY_AREA_WIDTH, GAME_HEIGHT, 0x03050c, 0.72).setInteractive();
   addPinned(container, backdrop);
@@ -66,10 +66,13 @@ export function framedPanel(scene: Phaser.Scene, w: number, h: number, title: st
   const x0 = cx - w / 2;
   const y0 = cy - h / 2;
   // Arcade modal: deep plate, hot gold double-rail, neon hairline, title plaque.
-  g.fillStyle(hx(C.hudBg), 0.98);
-  g.fillRoundedRect(x0, y0, w, h, 8);
-  g.fillStyle(hx(C.hudPanel), 1);
-  g.fillRoundedRect(x0 + 4, y0 + 4, w - 8, h - 8, 6);
+  // Warm Toy-Diorama Storybook Walnut & Burnished-Gold modal frame
+  g.fillStyle(0x0e0905, 0.65);
+  g.fillRoundedRect(x0 + 4, y0 + 5, w, h, 14);
+  g.fillStyle(0x3a2413, 0.98);
+  g.fillRoundedRect(x0 - 2, y0 - 2, w + 4, h + 4, 14);
+  g.fillStyle(0x231a13, 0.98);
+  g.fillRoundedRect(x0 + 4, y0 + 4, w - 8, h - 8, 10);
   // soft top sheen
   g.fillStyle(0xffffff, 0.05);
   g.fillRoundedRect(x0 + 6, y0 + 6, w - 12, Math.min(48, h * 0.18), 4);

@@ -193,6 +193,31 @@ export function buildDungeon(opts: DungeonOptions): LevelData {
 
   const at = (frac: number) => path[Math.max(1, Math.min(path.length - 2, Math.floor(path.length * frac)))];
 
+  // ---- Widen combat rooms for generous archery kite pads (keep buffer from bossRoom) ----
+  const rawBoss = path[path.length - 1];
+  for (let i = 1; i < path.length - 1; i++) {
+    const r = path[i];
+    const targetW = Math.max(r.w, 11);
+    const targetH = Math.max(r.h, 9);
+    const nx = Math.max(2, Math.min(W - targetW - 2, r.cx - (targetW >> 1)));
+    const ny = Math.max(2, Math.min(H - targetH - 2, r.cy - (targetH >> 1)));
+    for (let y = ny; y < ny + targetH; y++) {
+      for (let x = nx; x < nx + targetW; x++) {
+        // Never merge a combat room directly into the boss chamber perimeter
+        const nearBoss =
+          x >= rawBoss.x - 2 && x <= rawBoss.x + rawBoss.w + 1 &&
+          y >= rawBoss.y - 2 && y <= rawBoss.y + rawBoss.h + 1;
+        if (!nearBoss) setFloor(x, y);
+      }
+    }
+    r.x = nx;
+    r.y = ny;
+    r.w = targetW;
+    r.h = targetH;
+    r.cx = nx + (targetW >> 1);
+    r.cy = ny + (targetH >> 1);
+  }
+
   // decorative pillar rows the layout asked for (nave colonnades, spire shaft)
   for (const p of pillars) decor.push({ x: p.x, y: p.y, key: 'pillar' });
 
@@ -262,32 +287,147 @@ export function buildDungeon(opts: DungeonOptions): LevelData {
     }
   }
 
-  // ---- boss room, exit portal, locked gate ----
+  // ---- boss room, exit portal, BFS-verified locked gate ----
   const bossRoom = path[path.length - 1];
-  for (let j = bossRoom.y - 1; j < bossRoom.y + bossRoom.h + 1; j++)
-    for (let i = bossRoom.x - 1; i < bossRoom.x + bossRoom.w + 1; i++) setFloor(i, j);
-  // ceremonial boss chamber: clear centre pad, light the perimeter, frame the exit
-  for (let dy = -2; dy <= 2; dy++)
-    for (let dx = -2; dx <= 2; dx++) setFloor(bossRoom.cx + dx, bossRoom.cy + dy);
+  // Ensure a grand, widened archery-friendly boss arena (at least 14x12)
+  const bW = Math.max(bossRoom.w, 14);
+  const bH = Math.max(bossRoom.h, 12);
+  bossRoom.x = Math.max(2, Math.min(W - bW - 2, bossRoom.cx - (bW >> 1)));
+  bossRoom.y = Math.max(2, Math.min(H - bH - 2, bossRoom.cy - (bH >> 1)));
+  bossRoom.w = bW;
+  bossRoom.h = bH;
+  bossRoom.cx = bossRoom.x + (bW >> 1);
+  bossRoom.cy = bossRoom.y + (bH >> 1);
+
+  for (let j = bossRoom.y; j < bossRoom.y + bossRoom.h; j++)
+    for (let i = bossRoom.x; i < bossRoom.x + bossRoom.w; i++) setFloor(i, j);
+
+  // Ceremonial boss chamber framing: perimeter pillars, flickering braziers, banners & biome crystals
+  const bossBannerKey =
+    opts.theme === 'frost' ? 'frost-banner' : opts.theme === 'molten' || opts.theme === 'arena' ? 'sun-banner' : 'banner';
+  const bossAccentKey =
+    opts.theme === 'frost' ? 'icicle' : opts.theme === 'toxic' ? 'toxic-mushroom' : opts.theme === 'clockwork' ? 'cog' : 'crystal';
   for (let x = bossRoom.x + 2; x < bossRoom.x + bossRoom.w - 2; x += 3) {
     decor.push({ x, y: bossRoom.y + 1, key: 'pillar' });
     decor.push({ x, y: bossRoom.y + bossRoom.h - 2, key: 'brazier' });
   }
-  decor.push({ x: bossRoom.cx, y: bossRoom.y + 1, key: 'banner' });
-  const exitX = bossRoom.x + bossRoom.w - 2;
+  decor.push(
+    { x: bossRoom.x + 1, y: bossRoom.y + 1, key: 'brazier' },
+    { x: bossRoom.x + bossRoom.w - 2, y: bossRoom.y + 1, key: bossAccentKey },
+    { x: bossRoom.x + 1, y: bossRoom.y + bossRoom.h - 2, key: bossAccentKey },
+    { x: bossRoom.x + bossRoom.w - 2, y: bossRoom.y + bossRoom.h - 2, key: 'brazier' },
+    { x: bossRoom.cx - 2, y: bossRoom.y + 1, key: bossBannerKey },
+    { x: bossRoom.cx + 2, y: bossRoom.y + 1, key: bossBannerKey },
+  );
+  const exitX = bossRoom.x + bossRoom.w - 3;
   const exitY = bossRoom.y + 1;
   if (inB(exitX, exitY)) tiles[exitY][exitX] = Tile.EXIT;
   if (inB(exitX - 1, exitY)) tiles[exitY][exitX - 1] = Tile.EXIT;
 
-  // full-width locked gate across the corridor leading into the boss room
+  // ---- BFS-verified Boss Gate Isolation (guarantees solid lock tiles & 0 bypasses) ----
   const pen = path[path.length - 2];
-  const lockX = Math.round((pen.cx + bossRoom.cx) / 2);
-  const lockY = Math.round((pen.cy + bossRoom.cy) / 2);
-  const horizontalRun = tiles[lockY]?.[lockX - 1] === Tile.FLOOR && tiles[lockY]?.[lockX + 1] === Tile.FLOOR;
-  for (let d = -1; d <= 1; d++) {
-    const gx = horizontalRun ? lockX : lockX + d;
-    const gy = horizontalRun ? lockY + d : lockY;
-    if (inB(gx, gy) && tiles[gy][gx] === Tile.FLOOR) tiles[gy][gx] = Tile.LOCKED_DOOR;
+  const isPassableTile = (tx: number, ty: number, allowLock: boolean): boolean => {
+    if (!inB(tx, ty)) return false;
+    const t = tiles[ty][tx];
+    if (t === Tile.WALL || t === Tile.VOID) return false;
+    if (!allowLock && t === Tile.LOCKED_DOOR) return false;
+    return true;
+  };
+  const inBossBox = (tx: number, ty: number): boolean =>
+    tx >= bossRoom.x && tx < bossRoom.x + bossRoom.w && ty >= bossRoom.y && ty < bossRoom.y + bossRoom.h;
+
+  // 1. Flood from startRoom while treating the boss chamber box as a wall,
+  //    collecting every reachable exterior tile that touches the boss chamber.
+  const outsideVisited = new Set<number>();
+  const q: number[] = [];
+  const encode = (tx: number, ty: number) => ty * W + tx;
+  const sx0 = path[0].cx;
+  const sy0 = path[0].cy;
+  if (!inBossBox(sx0, sy0)) {
+    outsideVisited.add(encode(sx0, sy0));
+    q.push(encode(sx0, sy0));
+  }
+  const boundaryTiles: { x: number; y: number }[] = [];
+  const boundarySet = new Set<number>();
+  let qi = 0;
+  while (qi < q.length) {
+    const cur = q[qi++];
+    const cx0 = cur % W;
+    const cy0 = (cur - cx0) / W;
+    let touchesBoss = false;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]) {
+      const nx = cx0 + dx;
+      const ny = cy0 + dy;
+      if (!inB(nx, ny)) continue;
+      if (inBossBox(nx, ny)) {
+        if (isPassableTile(nx, ny, true)) touchesBoss = true;
+        continue;
+      }
+      const nk = encode(nx, ny);
+      if (!outsideVisited.has(nk) && isPassableTile(nx, ny, true)) {
+        outsideVisited.add(nk);
+        q.push(nk);
+      }
+    }
+    if (touchesBoss && !boundarySet.has(cur)) {
+      boundarySet.add(cur);
+      boundaryTiles.push({ x: cx0, y: cy0 });
+    }
+  }
+
+  // 2. Group boundary entrance tiles into connected doorway components
+  const compVisited = new Set<number>();
+  const doorways: { x: number; y: number }[][] = [];
+  for (const bt of boundaryTiles) {
+    const bk = encode(bt.x, bt.y);
+    if (compVisited.has(bk)) continue;
+    const comp: { x: number; y: number }[] = [];
+    const cq = [bt];
+    compVisited.add(bk);
+    while (cq.length) {
+      const p = cq.pop()!;
+      comp.push(p);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]) {
+        const nk = encode(p.x + dx, p.y + dy);
+        if (boundarySet.has(nk) && !compVisited.has(nk)) {
+          compVisited.add(nk);
+          cq.push({ x: p.x + dx, y: p.y + dy });
+        }
+      }
+    }
+    doorways.push(comp);
+  }
+
+  // 3. Sort doorways by closeness to penultimate room; lock primary, wall off all bypasses!
+  doorways.sort((a, b) => {
+    const da = Math.hypot(a[0].x - pen.cx, a[0].y - pen.cy);
+    const db = Math.hypot(b[0].x - pen.cx, b[0].y - pen.cy);
+    return da - db;
+  });
+
+  if (doorways.length > 0) {
+    const primary = doorways[0];
+    // Sort primary doorway tiles by distance to its centroid so we keep a crisp 2-4 tile gate
+    const mx = primary.reduce((s, p) => s + p.x, 0) / primary.length;
+    const my = primary.reduce((s, p) => s + p.y, 0) / primary.length;
+    primary.sort((a, b) => Math.hypot(a.x - mx, a.y - my) - Math.hypot(b.x - mx, b.y - my));
+    primary.forEach((p, idx) => {
+      tiles[p.y][p.x] = idx < 4 ? Tile.LOCKED_DOOR : Tile.WALL;
+    });
+    // Seal every secondary bypass doorway!
+    for (let di = 1; di < doorways.length; di++) {
+      for (const p of doorways[di]) {
+        tiles[p.y][p.x] = Tile.WALL;
+      }
+    }
+  } else {
+    // Fallback: carve a guaranteed 3-wide link from pen to bossRoom and place LOCKED_DOOR across it
+    corridorH(pen.cx, bossRoom.cx, pen.cy);
+    corridorV(pen.cy, bossRoom.cy, bossRoom.cx);
+    const gy = bossRoom.y > pen.cy ? bossRoom.y - 1 : bossRoom.y + bossRoom.h;
+    for (let dx = -1; dx <= 1; dx++) {
+      if (inB(bossRoom.cx + dx, gy)) tiles[gy][bossRoom.cx + dx] = Tile.LOCKED_DOOR;
+    }
   }
 
   // entry door (2-wide) at the start room
@@ -446,24 +586,52 @@ export function buildDungeon(opts: DungeonOptions): LevelData {
   }
   if (opts.startWeapon) pickups.push({ kind: 'item', itemId: opts.startWeapon, x: path[0].cx + 1, y: path[0].cy });
 
-  // ---- ambient theme decor: a few deliberate pieces per path room ----
-  if (theme.decorKeys.length) {
-    for (let i = 1; i < path.length - 1; i++) {
-      const room = path[i];
-      // 1–2 props near walls so floors stay playable
-      const n = rng() < 0.55 ? 1 : rng() < 0.35 ? 2 : 0;
-      for (let k = 0; k < n; k++) {
-        const alongWall = rng() < 0.65;
-        const x = alongWall
-          ? (rng() < 0.5 ? room.x + 1 : room.x + room.w - 2)
-          : room.x + 2 + Math.floor(rng() * Math.max(1, room.w - 4));
-        const y = alongWall
-          ? room.y + 2 + Math.floor(rng() * Math.max(1, room.h - 4))
-          : (rng() < 0.5 ? room.y + 1 : room.y + room.h - 2);
-        if (inB(x, y) && tiles[y][x] === Tile.FLOOR) {
-          decor.push({ x, y, key: theme.decorKeys[Math.floor(rng() * theme.decorKeys.length)] });
-        }
+  // ---- Rich in-room dungeon atmosphere (braziers, pillars, banners, crystals, alcoves) ----
+  const roomBannerKey =
+    opts.theme === 'frost' ? 'frost-banner' : opts.theme === 'molten' || opts.theme === 'arena' ? 'sun-banner' : 'banner';
+  const roomAccentKey =
+    opts.theme === 'frost'
+      ? 'icicle'
+      : opts.theme === 'toxic'
+        ? 'toxic-mushroom'
+        : opts.theme === 'clockwork'
+          ? 'cog'
+          : opts.theme === 'crypt' || opts.theme === 'shadow'
+            ? 'crystal'
+            : 'pottery';
+  const decorOccupied = new Set<string>(decor.map((d) => `${d.x},${d.y}`));
+  const tryDecor = (x: number, y: number, key: string) => {
+    if (!inB(x, y) || tiles[y][x] !== Tile.FLOOR) return;
+    const dk = `${x},${y}`;
+    if (decorOccupied.has(dk)) return;
+    // Never block a doorway or corridor mouth: require at least 2 adjacent floor tiles
+    let adjFloor = 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]) {
+      if (inB(x + dx, y + dy) && tiles[y + dy][x + dx] === Tile.FLOOR) adjFloor++;
+    }
+    if (adjFloor < 2) return;
+    decorOccupied.add(dk);
+    decor.push({ x, y, key });
+  };
+
+  for (let i = 1; i < path.length - 1; i++) {
+    const room = path[i];
+    // Glowing corner braziers so every chamber is warmly lit in 3D
+    tryDecor(room.x + 1, room.y + 1, 'brazier');
+    tryDecor(room.x + room.w - 2, room.y + 1, 'brazier');
+    if (room.w >= 11 && room.h >= 9) {
+      // North-wall banner & side accent crystal/pottery (never encroaching on center kite pad!)
+      tryDecor(room.cx, room.y + 1, roomBannerKey);
+      tryDecor(room.x + 1, room.y + room.h - 2, roomAccentKey);
+      tryDecor(room.x + room.w - 2, room.y + room.h - 2, rng() < 0.5 ? 'barrel' : 'rubble');
+      if (i % 2 === 0) {
+        tryDecor(room.x + 3, room.y + 1, 'pillar');
+        tryDecor(room.x + room.w - 4, room.y + 1, 'pillar');
       }
+    }
+    if (theme.decorKeys.length) {
+      const k = theme.decorKeys[Math.floor(rng() * theme.decorKeys.length)];
+      tryDecor(room.x + 2, room.y + room.h - 2, k);
     }
   }
 

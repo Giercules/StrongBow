@@ -314,35 +314,125 @@ export function buildOverworld(): LevelData {
         if (road.has(key(x + dx, y + dy))) return true;
     return false;
   };
-  const DECOR_CAP = 1600;
+  // ---- Rich in-camera roadside & clearing vignettes (never blocking roads) ----
+  // Hearthwatch South Gate meadow (x=96, y=59 — right where players step out!)
+  const southVignette: [number, number, string][] = [
+    [TOWN_X - 3, TOWN_Y + 8, 'lamp-post'],
+    [TOWN_X + 3, TOWN_Y + 8, 'lamp-post'],
+    [TOWN_X - 3, TOWN_Y + 13, 'lamp-post'],
+    [TOWN_X + 3, TOWN_Y + 13, 'lamp-post'],
+    [TOWN_X - 5, TOWN_Y + 10, 'cart'],
+    [TOWN_X - 6, TOWN_Y + 11, 'barrel'],
+    [TOWN_X - 4, TOWN_Y + 11, 'crate'],
+    [TOWN_X + 5, TOWN_Y + 10, 'campfire'],
+    [TOWN_X + 6, TOWN_Y + 9, 'hay-bale'],
+    [TOWN_X + 6, TOWN_Y + 11, 'wood-pile'],
+    [TOWN_X - 4, TOWN_Y + 7, 'flower-bed'],
+    [TOWN_X + 4, TOWN_Y + 7, 'flower-bed'],
+    [TOWN_X - 5, TOWN_Y + 14, 'boulder'],
+    [TOWN_X + 5, TOWN_Y + 14, 'town-bush'],
+    [TOWN_X - 7, TOWN_Y + 9, 'gnarled-oak'],
+    [TOWN_X + 8, TOWN_Y + 12, 'gnarled-oak'],
+    [TOWN_X - 3, TOWN_Y + 15, 'mushroom'],
+    [TOWN_X + 4, TOWN_Y + 15, 'mushroom'],
+    [TOWN_X - 6, TOWN_Y + 13, 'fence-h'],
+    [TOWN_X - 7, TOWN_Y + 13, 'fence-h'],
+    [TOWN_X + 6, TOWN_Y + 13, 'fence-h'],
+    [TOWN_X + 7, TOWN_Y + 13, 'fence-h'],
+    // North, East, West Hearthwatch approaches
+    [TOWN_X - 3, TOWN_Y - 10, 'lamp-post'],
+    [TOWN_X + 3, TOWN_Y - 10, 'lamp-post'],
+    [TOWN_X - 5, TOWN_Y - 11, 'campfire'],
+    [TOWN_X + 5, TOWN_Y - 11, 'boulder'],
+    [TOWN_X + 15, TOWN_Y - 3, 'lamp-post'],
+    [TOWN_X + 15, TOWN_Y + 3, 'lamp-post'],
+    [TOWN_X + 17, TOWN_Y - 4, 'cart'],
+    [TOWN_X - 15, TOWN_Y - 3, 'lamp-post'],
+    [TOWN_X - 15, TOWN_Y + 3, 'lamp-post'],
+    [TOWN_X - 17, TOWN_Y + 4, 'campfire'],
+    // Yara's River Bridge camp
+    [GATE_X + 4, BRIDGE_Y + 3, 'campfire'],
+    [GATE_X + 5, BRIDGE_Y + 3, 'crate'],
+    [GATE_X + 3, BRIDGE_Y - 2, 'lamp-post'],
+    [GATE_X + 3, BRIDGE_Y + 2, 'lamp-post'],
+    [RIVER_X - 3, BRIDGE_Y - 2, 'lamp-post'],
+    [RIVER_X - 3, BRIDGE_Y + 2, 'lamp-post'],
+    // Sunspire oasis palms & desert lanterns
+    [SUN_X - 4, SUN_Y - 7, 'palm'],
+    [SUN_X + 4, SUN_Y - 8, 'palm'],
+    [SUN_X - 3, SUN_Y - 6, 'brazier'],
+    [SUN_X + 3, SUN_Y - 6, 'brazier'],
+  ];
+  for (const [vx, vy, vk] of southVignette) place(vx, vy, vk);
+
+  // Scenic banners, braziers & campfires at the 5 frontier holds
+  for (const [hx, hy, gateDir] of [
+    [120, 12, 1], [18, 28, 1], [20, 72, -1], [170, 78, -1], [130, 114, -1],
+  ] as [number, number, number][]) {
+    place(hx - 3, hy + gateDir * 6, 'brazier');
+    place(hx + 3, hy + gateDir * 6, 'brazier');
+    place(hx - 5, hy + gateDir * 7, 'banner');
+    place(hx + 5, hy + gateDir * 7, 'campfire');
+    place(hx + 4, hy + gateDir * 8, 'cart');
+  }
+
+  // Roadside shoulder dressing along all main caravan roads (2 tiles off road edge)
+  for (let y = 6; y < H - 6; y += 5) {
+    for (let x = 6; x < W - 6; x += 5) {
+      if (!free(x, y)) continue;
+      // Check if within 2..3 tiles of a road (not on it, not blocking it)
+      let onShoulder = false;
+      for (let dy = -3; dy <= 3 && !onShoulder; dy++) {
+        for (let dx = -3; dx <= 3 && !onShoulder; dx++) {
+          if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) continue;
+          if (road.has(key(x + dx, y + dy))) onShoulder = true;
+        }
+      }
+      if (!onShoulder || nearRoad(x, y)) continue;
+      const b = biomeAt(x, y);
+      const hh = (((x * 48271) ^ (y * 16807)) >>> 0) % 10;
+      if (hh === 0) place(x, y, 'lamp-post');
+      else if (hh === 1) place(x, y, b === 'desert' ? 'palm' : b === 'mountain' ? 'crystal' : b === 'swamp' ? 'toxic-mushroom' : 'mushroom');
+      else if (hh === 2) place(x, y, b === 'desert' ? 'cactus-tall' : 'boulder');
+      else if (hh === 3) place(x, y, b === 'desert' ? 'desert-shrub' : 'town-bush');
+      else if (hh === 4) place(x, y, 'wildflowers');
+    }
+  }
+
+  const DECOR_CAP = 3400;
   for (let y = 2; y < H - 2 && decor.length < DECOR_CAP; y++) {
     for (let x = 2; x < W - 2; x++) {
       if (!free(x, y) || nearRoad(x, y)) continue;
       const b = biomeAt(x, y);
       const h = (x * 73856093) ^ (y * 19349663);
       const hh = (h >>> 0) % 100;
-      // Density tuned per biome: forests denser, plains airier, desert sparse.
+      // Richer per-biome scatter with varied props
       if (b === 'forest') {
         if (hh < 11) place(x, y, hh % 3 === 0 ? 'pine' : 'gnarled-oak');
-        else if (hh < 14) place(x, y, 'wildflowers');
-        else if (hh < 15) place(x, y, 'boulder');
+        else if (hh < 15) place(x, y, 'wildflowers');
+        else if (hh < 17) place(x, y, 'mushroom');
+        else if (hh < 19) place(x, y, 'boulder');
       } else if (b === 'mountain') {
         if (hh < 7) place(x, y, 'boulder');
-        else if (hh < 10) place(x, y, 'pine');
+        else if (hh < 11) place(x, y, 'pine');
+        else if (hh < 13) place(x, y, 'crystal');
       } else if (b === 'desert') {
-        if (hh < 3) place(x, y, 'desert-tree');
-        else if (hh < 5) place(x, y, 'boulder');
+        if (hh < 3) place(x, y, hh % 2 === 0 ? 'palm' : 'desert-tree');
+        else if (hh < 6) place(x, y, 'cactus-tall');
+        else if (hh < 8) place(x, y, 'boulder');
       } else if (b === 'swamp') {
         if (hh < 8) place(x, y, 'swamp-cypress');
         else if (hh < 12) place(x, y, 'reeds');
-      } else { // plains — open country, light scatter
-        if (hh < 2) place(x, y, 'gnarled-oak');
-        else if (hh < 5) place(x, y, 'wildflowers');
-        else if (hh < 6) place(x, y, 'boulder');
+        else if (hh < 14) place(x, y, 'toxic-mushroom');
+        else if (hh < 15) place(x, y, 'bog-stump');
+      } else { // plains — lush meadow scatter
+        if (hh < 3) place(x, y, hh % 2 === 0 ? 'gnarled-oak' : 'town-bush');
+        else if (hh < 8) place(x, y, 'wildflowers');
+        else if (hh < 10) place(x, y, 'mushroom');
+        else if (hh < 11) place(x, y, 'boulder');
       }
     }
   }
-
   return {
     id: 'overworld',
     name: 'The Wilds of Hearthwatch',

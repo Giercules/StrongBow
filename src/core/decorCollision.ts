@@ -17,6 +17,7 @@ export const PASSABLE_DECOR = new Set<string>([
   // soft ground cover
   'grass-tuft',
   'wildflowers',
+  'mushroom',
   'flower-bed',
   'crop-row',
   'blood-stain',
