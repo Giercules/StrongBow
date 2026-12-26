@@ -106,7 +106,7 @@ function makeHpBar(y: number, fillColor = 0x4ade80): { group: THREE.Group; fill:
   return { group, fill };
 }
 
-function heroGlbFor(classId: HeroClassId): string {
+export function heroGlbFor(classId: HeroClassId): string {
   switch (classId) {
     case 'vanguard':
       return 'chars/Knight.glb';

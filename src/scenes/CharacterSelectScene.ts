@@ -1,29 +1,126 @@
 import Phaser from 'phaser';
-import { GAME_WIDTH, GAME_HEIGHT, CLASS_HUD_COLORS } from '../core/constants';
-import { C } from '../rendering/Palette';
+import { CLASS_HUD_COLORS } from '../core/constants';
 import { HEROES, ALL_CLASSES } from '../data/heroes';
 import { audio } from '../systems/AudioSystem';
 import { DioramaEngine } from '../rendering3d/DioramaEngine';
 import { MenuPad } from '../ui/MenuPad';
 import type { HeroClassId } from '../core/types';
+import '../ui/heroSelect.css';
 
-const numHex = (n: number): string => '#' + n.toString(16).padStart(6, '0');
-const hexNum = (s: string): number => parseInt(s.replace('#', ''), 16);
+interface HeroCardVisual {
+  accentHex: string;
+  bgGrad: string;
+  weaponLabel: string;
+  weaponEmoji: string;
+  emblemSvg: string;
+}
+
+const HERO_VISUALS: Record<HeroClassId, HeroCardVisual> = {
+  vanguard: {
+    accentHex: '#2563eb',
+    bgGrad: 'radial-gradient(circle at 50% 30%, #93c5fd 0%, #3b82f6 55%, #1d4ed8 100%)',
+    weaponLabel: 'Broadsword & Shield',
+    weaponEmoji: '⚔️',
+    emblemSvg: `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <path d="M32 7L51 15V31C51 44.5 42.5 53.5 32 58C21.5 53.5 13 44.5 13 31V15L32 7Z" fill="#eff6ff" stroke="#1e3a8a" stroke-width="3.5"/>
+      <path d="M32 12L46 18V31C46 41.2 39.8 48.2 32 52C24.2 48.2 18 41.2 18 31V18L32 12Z" fill="#3b82f6"/>
+      <path d="M32 17V47M21 30H43" stroke="#fde047" stroke-width="5" stroke-linecap="round"/>
+    </svg>`,
+  },
+  thief: {
+    accentHex: '#059669',
+    bgGrad: 'radial-gradient(circle at 50% 30%, #6ee7b7 0%, #10b981 55%, #047857 100%)',
+    weaponLabel: 'Twin Daggers',
+    weaponEmoji: '🗡️',
+    emblemSvg: `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <path d="M49 11L25 35L29 39L53 15L49 11Z" fill="#f8fafc" stroke="#064e3b" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M15 11L39 35L35 39L11 15L15 11Z" fill="#e2e8f0" stroke="#064e3b" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M21 35L29 43M17 47L25 39" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round"/>
+      <path d="M43 35L35 43M47 47L39 39" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round"/>
+      <circle cx="32" cy="18" r="4" fill="#fde047"/>
+    </svg>`,
+  },
+  arcanist: {
+    accentHex: '#7c3aed',
+    bgGrad: 'radial-gradient(circle at 50% 30%, #d8b4fe 0%, #8b5cf6 55%, #5b21b6 100%)',
+    weaponLabel: 'Arcane Staff',
+    weaponEmoji: '🔮',
+    emblemSvg: `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <path d="M18 53L39 27" stroke="#92400e" stroke-width="5.5" stroke-linecap="round"/>
+      <polygon points="43,10 52,22 43,34 34,22" fill="#38bdf8" stroke="#fef08a" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="43" cy="22" r="4" fill="#ffffff"/>
+      <path d="M24 16L26 21L31 23L26 25L24 30L22 25L17 23L22 21L24 16Z" fill="#fde047"/>
+    </svg>`,
+  },
+  warden: {
+    accentHex: '#16a34a',
+    bgGrad: 'radial-gradient(circle at 50% 30%, #bef264 0%, #22c55e 55%, #15803d 100%)',
+    weaponLabel: 'StrongBow',
+    weaponEmoji: '🏹',
+    emblemSvg: `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <path d="M22 12C40 16 46 28 46 32C46 36 40 48 22 52" stroke="#92400e" stroke-width="5.5" stroke-linecap="round"/>
+      <line x1="22" y1="13" x2="22" y2="51" stroke="#fef3c7" stroke-width="2.5"/>
+      <line x1="14" y1="32" x2="52" y2="32" stroke="#fde047" stroke-width="4" stroke-linecap="round"/>
+      <polygon points="55,32 45,26 45,38" fill="#fef08a"/>
+    </svg>`,
+  },
+  necromancer: {
+    accentHex: '#0284c7',
+    bgGrad: 'radial-gradient(circle at 50% 30%, #67e8f9 0%, #6366f1 55%, #312e81 100%)',
+    weaponLabel: 'Soul Grimoire',
+    weaponEmoji: '💀',
+    emblemSvg: `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <circle cx="32" cy="28" r="16" fill="#f1f5f9" stroke="#1e1b4b" stroke-width="3.5"/>
+      <rect x="24" y="40" width="16" height="10" rx="3" fill="#f1f5f9" stroke="#1e1b4b" stroke-width="3"/>
+      <circle cx="26" cy="27" r="4" fill="#06b6d4"/>
+      <circle cx="38" cy="27" r="4" fill="#06b6d4"/>
+      <path d="M29 45V50M35 45V50" stroke="#1e1b4b" stroke-width="2.5"/>
+      <circle cx="48" cy="15" r="4" fill="#67e8f9"/>
+    </svg>`,
+  },
+  bard: {
+    accentHex: '#e11d48',
+    bgGrad: 'radial-gradient(circle at 50% 30%, #fda4af 0%, #f43f5e 55%, #be123c 100%)',
+    weaponLabel: 'Battle Lute',
+    weaponEmoji: '🎵',
+    emblemSvg: `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <path d="M26 46V18L48 13V41" stroke="#fde047" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+      <ellipse cx="21" cy="46" rx="8" ry="6" fill="#fffbeb" stroke="#881337" stroke-width="3"/>
+      <ellipse cx="43" cy="41" rx="8" ry="6" fill="#fffbeb" stroke="#881337" stroke-width="3"/>
+      <path d="M26 26L48 21" stroke="#fde047" stroke-width="4"/>
+    </svg>`,
+  },
+  druid: {
+    accentHex: '#65a30d',
+    bgGrad: 'radial-gradient(circle at 50% 30%, #d9f99d 0%, #65a30d 55%, #3f6212 100%)',
+    weaponLabel: 'Wild Staff',
+    weaponEmoji: '🌿',
+    emblemSvg: `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <path d="M16 48C16 26 30 14 50 14C50 34 38 48 16 48Z" fill="#bef264" stroke="#365314" stroke-width="3.5" stroke-linejoin="round"/>
+      <path d="M16 48L44 20" stroke="#365314" stroke-width="3.5" stroke-linecap="round"/>
+      <path d="M28 36H38M24 40V30" stroke="#365314" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="20" cy="20" r="4" fill="#fde047"/>
+    </svg>`,
+  },
+};
 
 export class CharacterSelectScene extends Phaser.Scene {
   private twoPlayer = false;
   private picking = 1;
   private cursor = 0;
-  private p1?: HeroClassId;
-  private cards: Phaser.GameObjects.Container[] = [];
-  private highlight!: Phaser.GameObjects.Graphics;
-  private prompt!: Phaser.GameObjects.Text;
-  private cardW = 200;
-  private cardH = 290;
   private pad?: MenuPad;
-  private detailName!: Phaser.GameObjects.Text;
-  private detailSig!: Phaser.GameObjects.Text;
-  private detailBlurb!: Phaser.GameObjects.Text;
+  private rootEl: HTMLElement | null = null;
+  private cardEls: HTMLButtonElement[] = [];
+  private titleEl: HTMLElement | null = null;
+  private p2PillEl: HTMLElement | null = null;
+  private heroNameEl: HTMLElement | null = null;
+  private roleBadgeEl: HTMLElement | null = null;
+  private weaponBadgeEl: HTMLElement | null = null;
+  private blurbEl: HTMLElement | null = null;
+  private sigEl: HTMLElement | null = null;
+  private playBtns: HTMLButtonElement[] = [];
+  private statFills: Record<'hp' | 'atk' | 'mag' | 'spd', { fill: HTMLElement; val: HTMLElement }> | null = null;
+  private launching = false;
 
   constructor() {
     super('CharacterSelectScene');
@@ -33,264 +130,298 @@ export class CharacterSelectScene extends Phaser.Scene {
     this.twoPlayer = this.registry.get('twoPlayer') ?? false;
     this.picking = 1;
     this.cursor = 0;
-    this.p1 = undefined;
-    this.cards = [];
+    this.launching = false;
     this.pad = new MenuPad(this);
 
-    // Carry the title anthem seamlessly into character select. playMusic('menu')
-    // is idempotent — if the menu slot is already sounding (the usual path in
-    // from the title) it returns without restarting, so the song continues from
-    // exactly where it was; if audio was stopped it (re)starts it here.
     audio.unlock();
     audio.playMusic('menu');
 
-    this.cameras.main.fadeIn(220, 0, 0, 0);
-    DioramaEngine.get().setMode('menu');
+    // Fully transparent Phaser camera so the full-bleed 3D Hearthwatch toy-diorama shines through
     this.cameras.main.transparent = true;
-    const g = this.add.graphics();
-    g.fillGradientStyle(0x0b172a, 0x0b172a, 0x050a14, 0x050a14, 0.72, 0.72, 0.85, 0.85);
-    g.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-    // Arcade cabinet outer frame
-    const frame = this.add.graphics().setDepth(50);
-    frame.lineStyle(4, 0x2a1c0a, 1);
-    frame.strokeRect(8, 8, GAME_WIDTH - 16, GAME_HEIGHT - 16);
-    frame.lineStyle(2, hexNum(C.hudBorder), 0.95);
-    frame.strokeRect(13, 13, GAME_WIDTH - 26, GAME_HEIGHT - 26);
-    frame.lineStyle(1, hexNum(C.hudBorderDk), 0.85);
-    frame.strokeRect(17, 17, GAME_WIDTH - 34, GAME_HEIGHT - 34);
-    frame.lineStyle(1, hexNum(C.hudNeon), 0.35);
-    frame.strokeRect(15, 15, GAME_WIDTH - 30, GAME_HEIGHT - 30);
-    for (const [px, py, sx, sy] of [
-      [15, 15, 1, 1], [GAME_WIDTH - 15, 15, -1, 1],
-      [15, GAME_HEIGHT - 15, 1, -1], [GAME_WIDTH - 15, GAME_HEIGHT - 15, -1, -1],
-    ] as [number, number, number, number][]) {
-      frame.fillStyle(hexNum(C.hudBorder), 1);
-      frame.fillRect(px, py, 22 * sx, 3 * sy);
-      frame.fillRect(px, py, 3 * sx, 22 * sy);
-      frame.fillStyle(hexNum(C.hudNeon), 1);
-      frame.fillRect(px + (sx > 0 ? 0 : -5), py + (sy > 0 ? 0 : -5), 5, 5);
-    }
-    this.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, 'fx-vignette').setDisplaySize(GAME_WIDTH, GAME_HEIGHT).setDepth(1).setAlpha(0.55);
-    this.add.particles(0, GAME_HEIGHT, 'fx-glow-warm', {
-      x: { min: 0, max: GAME_WIDTH }, y: { min: GAME_HEIGHT - 6, max: GAME_HEIGHT },
-      speedY: { min: -28, max: -10 }, lifespan: 3200, scale: { start: 0.4, end: 0 },
-      alpha: { start: 0.35, end: 0 }, frequency: 280, blendMode: 'ADD',
-    }).setDepth(2);
+    this.cameras.main.fadeIn(180, 255, 248, 230);
 
-    this.prompt = this.add
-      .text(GAME_WIDTH / 2, 44, '', { fontFamily: 'MedievalSharp, "Trebuchet MS", cursive', fontSize: '24px', color: C.ink, fontStyle: 'bold' })
-      .setOrigin(0.5)
-      .setDepth(10)
-      .setShadow(0, 2, '#000000', 4, true, true);
+    const engine = DioramaEngine.get();
+    engine.setMode('hero-select');
+    engine.setHeroSelectClass(ALL_CLASSES[this.cursor]);
 
-    this.highlight = this.add.graphics().setDepth(20);
-
-    const gap = 14;
-    const cardW = Math.min(180, Math.floor((GAME_WIDTH - 40 - (ALL_CLASSES.length - 1) * gap) / ALL_CLASSES.length));
-    this.cardW = cardW;
-    this.cardH = 290;
-    const totalW = ALL_CLASSES.length * cardW + (ALL_CLASSES.length - 1) * gap;
-    const startX = (GAME_WIDTH - totalW) / 2;
-
-    ALL_CLASSES.forEach((cls, i) => {
-      const x = startX + i * (cardW + gap);
-      this.cards.push(this.buildCard(cls, x, 78, cardW, this.cardH, i));
-    });
-
-    // one wide detail strip below the row shows the HIGHLIGHTED hero's story —
-    // seven cards leave no room for per-card prose without overflowing.
-    const dg = this.add.graphics().setDepth(8);
-    dg.fillStyle(0x0a1020, 0.97);
-    dg.fillRoundedRect(GAME_WIDTH / 2 - 360, 384, 720, 108, 8);
-    dg.fillStyle(0xffffff, 0.04);
-    dg.fillRoundedRect(GAME_WIDTH / 2 - 356, 388, 712, 28, 4);
-    dg.lineStyle(2.5, hexNum(C.hudBorder), 1);
-    dg.strokeRoundedRect(GAME_WIDTH / 2 - 360, 384, 720, 108, 8);
-    dg.lineStyle(1, hexNum(C.hudBorderDk), 1);
-    dg.strokeRoundedRect(GAME_WIDTH / 2 - 356, 388, 712, 100, 6);
-    dg.lineStyle(1, hexNum(C.hudNeon), 0.4);
-    dg.strokeRoundedRect(GAME_WIDTH / 2 - 358, 386, 716, 104, 7);
-    this.detailName = this.add
-      .text(GAME_WIDTH / 2, 396, '', { fontFamily: 'MedievalSharp, "Trebuchet MS", cursive', fontSize: '15px', color: '#ffe9a8', fontStyle: 'bold' })
-      .setOrigin(0.5, 0)
-      .setDepth(9);
-    this.detailSig = this.add
-      .text(GAME_WIDTH / 2, 418, '', { fontFamily: 'MedievalSharp, "Trebuchet MS", cursive', fontSize: '12px', color: C.ink, align: 'center', wordWrap: { width: 680 } })
-      .setOrigin(0.5, 0)
-      .setDepth(9);
-    this.detailBlurb = this.add
-      .text(GAME_WIDTH / 2, 458, '', { fontFamily: 'MedievalSharp, "Trebuchet MS", cursive', fontSize: '11px', color: C.inkDim, align: 'center', wordWrap: { width: 680 } })
-      .setOrigin(0.5, 0)
-      .setDepth(9);
-
-    this.add
-      .text(GAME_WIDTH / 2, GAME_HEIGHT - 24, '◀ ▶ / A D to move   ·   ENTER or click to choose   ·   1–7 quick pick', {
-        fontFamily: 'MedievalSharp, "Trebuchet MS", cursive',
-        fontSize: '12px',
-        color: C.inkDim,
-      })
-      .setOrigin(0.5)
-      .setDepth(10);
-
-    this.updatePrompt();
-    this.updateHighlight();
+    this.mountOverlay();
+    this.syncSelectionUI();
 
     const kb = this.input.keyboard!;
     kb.on('keydown-LEFT', () => this.move(-1));
     kb.on('keydown-A', () => this.move(-1));
     kb.on('keydown-RIGHT', () => this.move(1));
     kb.on('keydown-D', () => this.move(1));
-    kb.on('keydown-ENTER', () => this.choose(this.cursor));
-    kb.on('keydown-SPACE', () => this.choose(this.cursor));
+    kb.on('keydown-ENTER', () => this.confirmCurrent());
+    kb.on('keydown-SPACE', () => this.confirmCurrent());
     const numKeys = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN'];
-    for (let n = 1; n <= Math.min(ALL_CLASSES.length, numKeys.length); n++) kb.on(`keydown-${numKeys[n - 1]}`, () => this.choose(n - 1));
+    for (let n = 1; n <= Math.min(ALL_CLASSES.length, numKeys.length); n++) {
+      kb.on(`keydown-${numKeys[n - 1]}`, () => this.selectIndex(n - 1));
+    }
+
+    this.events.once('shutdown', () => this.unmountOverlay());
+    this.events.once('destroy', () => this.unmountOverlay());
   }
 
   update(): void {
-    if (!this.pad) return;
+    if (!this.pad || this.launching) return;
     this.pad.poll();
     if (this.pad.left() || this.pad.up()) this.move(-1);
     if (this.pad.right() || this.pad.down()) this.move(1);
-    if (this.pad.confirm()) this.choose(this.cursor);
+    if (this.pad.confirm()) this.confirmCurrent();
   }
 
-  private buildCard(cls: HeroClassId, x: number, y: number, w: number, h: number, idx: number): Phaser.GameObjects.Container {
-    const def = HEROES[cls];
-    const color = CLASS_HUD_COLORS[cls];
-    const cont = this.add.container(x, y).setDepth(5);
+  private mountOverlay(): void {
+    this.unmountOverlay();
 
-    const bg = this.add.graphics();
-    bg.fillStyle(0x0a1020, 1);
-    bg.fillRoundedRect(0, 0, w, h, 8);
-    bg.fillStyle(0xffffff, 0.04);
-    bg.fillRoundedRect(2, 2, w - 4, 40, 6);
-    bg.lineStyle(2, color, 0.95);
-    bg.strokeRoundedRect(0, 0, w, h, 8);
-    bg.lineStyle(1, 0x8a6418, 0.7);
-    bg.strokeRoundedRect(3, 3, w - 6, h - 6, 6);
-    bg.fillStyle(color, 0.2);
-    bg.fillRoundedRect(0, 0, w, 56, 8);
-    // neon corner pips
-    bg.fillStyle(0xffe9a0, 0.9);
-    bg.fillRect(4, 4, 4, 4);
-    bg.fillRect(w - 8, 4, 4, 4);
-    bg.fillRect(4, h - 8, 4, 4);
-    bg.fillRect(w - 8, h - 8, 4, 4);
-    cont.add(bg);
+    const root = document.createElement('div');
+    root.id = 'sb-hero-select';
+    root.setAttribute('role', 'region');
+    root.setAttribute('aria-label', 'Choose Your Hero');
 
-    // the name shrinks to fit the card so seven-across never overflows
-    const nameSize = Math.max(11, Math.min(18, Math.floor((w - 16) / (def.name.length * 0.62))));
-    cont.add(this.add.text(w / 2, 12, def.name, { fontFamily: 'MedievalSharp, "Trebuchet MS", cursive', fontSize: `${nameSize}px`, color: numHex(color), fontStyle: 'bold' }).setOrigin(0.5, 0));
-    cont.add(this.add.text(w / 2, 36, def.role.toUpperCase(), { fontFamily: 'MedievalSharp, "Trebuchet MS", cursive', fontSize: '10px', color: C.inkDim }).setOrigin(0.5, 0));
+    const cardsHtml = ALL_CLASSES.map((cls, idx) => {
+      const def = HEROES[cls];
+      const vis = HERO_VISUALS[cls];
+      return `
+        <button type="button" class="sb-hs-card" data-hero-idx="${idx}" data-hero-id="${cls}" aria-pressed="false">
+          <span class="sb-hs-star" aria-hidden="true">★</span>
+          <span class="sb-hs-card-key" aria-hidden="true">${idx + 1}</span>
+          <div class="sb-hs-card-art" style="background: ${vis.bgGrad}">
+            ${vis.emblemSvg}
+          </div>
+          <span class="sb-hs-card-name">${def.name}</span>
+          <span class="sb-hs-card-role" style="background: ${vis.accentHex}">${def.role}</span>
+        </button>
+      `;
+    }).join('');
 
-    /* charselect-hd-aura */
-    cont.add(this.add.image(w / 2, 116, 'fx-glow-white-hd').setScale(0.95).setAlpha(0.28).setBlendMode(Phaser.BlendModes.ADD).setTint(color));
-    const ped = this.add.graphics();
-    ped.fillStyle(0x161d34, 0.95);
-    ped.fillEllipse(w / 2, 146, 56, 14);
-    ped.lineStyle(1, color, 0.55);
-    ped.strokeEllipse(w / 2, 146, 56, 14);
-    cont.add(ped);
-    const spr = this.add.sprite(w / 2, 116, `hero-${cls}-sheet`).setScale(1.9);
-    spr.play(`${cls}-idle-down`);
-    cont.add(this.add.image(w / 2, 145, 'fx-shadow').setScale(1.8).setAlpha(0.6));
-    cont.add(spr);
-    this.tweens.add({ targets: spr, y: 112, duration: 1100 + idx * 90, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    root.innerHTML = `
+      <header class="sb-hs-header">
+        <div class="sb-hs-banner">
+          <span class="sb-hs-banner-icon" aria-hidden="true">🛡️</span>
+          <h1 class="sb-hs-title" id="sb-hs-title">CHOOSE YOUR HERO</h1>
+          <span class="sb-hs-p2-pill" id="sb-hs-p2-pill">P2 PICK</span>
+        </div>
+      </header>
 
-    // stats
-    const stats: [string, number, number][] = [
-      ['HP', def.base.maxHealth, 120],
-      ['MP', def.base.maxMana, 100],
-      ['DMG', def.base.damage, 16],
-      ['SPD', def.base.speed, 170],
-    ];
-    stats.forEach((st, i) => {
-      const sy = 186 + i * 22;
-      cont.add(this.add.text(10, sy, st[0], { fontFamily: 'MedievalSharp, "Trebuchet MS", cursive', fontSize: '10px', color: C.inkDim }).setOrigin(0, 0.5));
-      const bar = this.add.graphics();
-      const bw = w - 50;
-      const fillW = bw * Phaser.Math.Clamp(st[1] / st[2], 0, 1);
-      bar.fillStyle(0x000000, 0.6);
-      bar.fillRect(40, sy - 5, bw, 9);
-      bar.fillStyle(color, 1);
-      bar.fillRect(40, sy - 5, fillW, 9);
-      bar.fillStyle(0xffffff, 0.28);
-      bar.fillRect(40, sy - 5, fillW, 2);
-      bar.lineStyle(1, 0x8a6418, 0.6);
-      bar.strokeRect(40, sy - 5, bw, 9);
-      cont.add(bar);
+      <div class="sb-hs-main">
+        <div class="sb-hs-stage" id="sb-hs-stage" aria-label="3D Hero Preview — drag to spin">
+          <div class="sb-hs-drag-hint">↻ Drag to spin hero</div>
+        </div>
+
+        <section class="sb-hs-detail" aria-live="polite">
+          <div class="sb-hs-detail-top">
+            <div class="sb-hs-name-wrap">
+              <h2 class="sb-hs-hero-name" id="sb-hs-hero-name">Vanguard</h2>
+              <div class="sb-hs-badges">
+                <span class="sb-hs-role-badge" id="sb-hs-role-badge">TANK</span>
+                <span class="sb-hs-weapon-badge" id="sb-hs-weapon-badge">⚔️ Broadsword &amp; Shield</span>
+              </div>
+            </div>
+          </div>
+
+          <p class="sb-hs-blurb" id="sb-hs-blurb"></p>
+
+          <div class="sb-hs-stats">
+            <div class="sb-hs-stat">
+              <div class="sb-hs-stat-head"><span>❤️ HP</span><span class="sb-hs-stat-val" id="sb-stat-hp-val">120</span></div>
+              <div class="sb-hs-stat-track"><div class="sb-hs-stat-fill hp" id="sb-stat-hp-fill"></div></div>
+            </div>
+            <div class="sb-hs-stat">
+              <div class="sb-hs-stat-head"><span>⚔️ ATK</span><span class="sb-hs-stat-val" id="sb-stat-atk-val">14</span></div>
+              <div class="sb-hs-stat-track"><div class="sb-hs-stat-fill atk" id="sb-stat-atk-fill"></div></div>
+            </div>
+            <div class="sb-hs-stat">
+              <div class="sb-hs-stat-head"><span>✨ MAG</span><span class="sb-hs-stat-val" id="sb-stat-mag-val">40</span></div>
+              <div class="sb-hs-stat-track"><div class="sb-hs-stat-fill mag" id="sb-stat-mag-fill"></div></div>
+            </div>
+            <div class="sb-hs-stat">
+              <div class="sb-hs-stat-head"><span>⚡ SPD</span><span class="sb-hs-stat-val" id="sb-stat-spd-val">130</span></div>
+              <div class="sb-hs-stat-track"><div class="sb-hs-stat-fill spd" id="sb-stat-spd-fill"></div></div>
+            </div>
+          </div>
+
+          <div class="sb-hs-sig">
+            <span class="sb-hs-sig-star" aria-hidden="true">★</span>
+            <span id="sb-hs-sig-text"></span>
+          </div>
+
+          <button type="button" class="sb-hs-play-btn" data-action="play">PLAY!</button>
+        </section>
+      </div>
+
+      <div class="sb-hs-roster-wrap">
+        <div class="sb-hs-roster" role="listbox" aria-label="Hero classes">
+          ${cardsHtml}
+        </div>
+      </div>
+
+      <div class="sb-hs-mobile-play">
+        <button type="button" class="sb-hs-play-btn" data-action="play">PLAY!</button>
+      </div>
+    `;
+
+    document.body.appendChild(root);
+    this.rootEl = root;
+
+    this.titleEl = root.querySelector('#sb-hs-title');
+    this.p2PillEl = root.querySelector('#sb-hs-p2-pill');
+    this.heroNameEl = root.querySelector('#sb-hs-hero-name');
+    this.roleBadgeEl = root.querySelector('#sb-hs-role-badge');
+    this.weaponBadgeEl = root.querySelector('#sb-hs-weapon-badge');
+    this.blurbEl = root.querySelector('#sb-hs-blurb');
+    this.sigEl = root.querySelector('#sb-hs-sig-text');
+    this.cardEls = Array.from(root.querySelectorAll<HTMLButtonElement>('.sb-hs-card'));
+    this.playBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-action="play"]'));
+    this.statFills = {
+      hp:  { fill: root.querySelector('#sb-stat-hp-fill')!,  val: root.querySelector('#sb-stat-hp-val')! },
+      atk: { fill: root.querySelector('#sb-stat-atk-fill')!, val: root.querySelector('#sb-stat-atk-val')! },
+      mag: { fill: root.querySelector('#sb-stat-mag-fill')!, val: root.querySelector('#sb-stat-mag-val')! },
+      spd: { fill: root.querySelector('#sb-stat-spd-fill')!, val: root.querySelector('#sb-stat-spd-val')! },
+    };
+
+    // Card clicks: select hero immediately; double-click launches
+    this.cardEls.forEach((btn, idx) => {
+      btn.addEventListener('click', () => {
+        this.selectIndex(idx);
+      });
+      btn.addEventListener('dblclick', () => {
+        this.selectIndex(idx);
+        this.confirmCurrent();
+      });
     });
 
-    const zone = this.add.zone(0, 0, w, h).setOrigin(0, 0).setInteractive({ useHandCursor: true });
-    zone.on('pointerover', () => {
+    // Big bright green PLAY! buttons
+    this.playBtns.forEach((btn) => {
+      btn.addEventListener('click', () => this.confirmCurrent());
+    });
+
+    // Interactive drag-to-spin on the open 3D hero turntable stage
+    const stage = root.querySelector<HTMLElement>('#sb-hs-stage')!;
+    let dragging = false;
+    let lastX = 0;
+    stage.addEventListener('pointerdown', (ev) => {
+      dragging = true;
+      lastX = ev.clientX;
+      try { stage.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
+    });
+    stage.addEventListener('pointermove', (ev) => {
+      if (!dragging) return;
+      const dx = ev.clientX - lastX;
+      lastX = ev.clientX;
+      DioramaEngine.get().nudgeHeroSelectRotation(dx * 0.012);
+    });
+    const endDrag = (ev: PointerEvent) => {
+      if (!dragging) return;
+      dragging = false;
+      try { stage.releasePointerCapture(ev.pointerId); } catch { /* ignore */ }
+    };
+    stage.addEventListener('pointerup', endDrag);
+    stage.addEventListener('pointercancel', endDrag);
+  }
+
+  private unmountOverlay(): void {
+    if (this.rootEl) {
+      this.rootEl.remove();
+      this.rootEl = null;
+    }
+    this.cardEls = [];
+    this.playBtns = [];
+    this.statFills = null;
+  }
+
+  private move(delta: number): void {
+    if (this.launching) return;
+    const next = Phaser.Math.Wrap(this.cursor + delta, 0, ALL_CLASSES.length);
+    this.selectIndex(next);
+  }
+
+  private selectIndex(idx: number): void {
+    if (this.launching || idx < 0 || idx >= ALL_CLASSES.length) return;
+    if (this.cursor !== idx) {
       this.cursor = idx;
-      this.updateHighlight();
       audio.sfx('ui_move');
+      DioramaEngine.get().setHeroSelectClass(ALL_CLASSES[this.cursor]);
+    }
+    this.syncSelectionUI();
+  }
+
+  private syncSelectionUI(): void {
+    const cls = ALL_CLASSES[this.cursor];
+    const def = HEROES[cls];
+    const vis = HERO_VISUALS[cls];
+    const accentHex = '#' + (CLASS_HUD_COLORS[cls] ?? 0x3b82f6).toString(16).padStart(6, '0');
+
+    if (this.titleEl) {
+      if (this.twoPlayer) {
+        this.titleEl.textContent = this.picking === 1 ? 'PLAYER 1 — CHOOSE YOUR HERO' : 'PLAYER 2 — CHOOSE YOUR HERO';
+      } else {
+        this.titleEl.textContent = 'CHOOSE YOUR HERO';
+      }
+    }
+    if (this.p2PillEl) {
+      this.p2PillEl.classList.toggle('visible', this.twoPlayer && this.picking === 2);
+    }
+
+    if (this.heroNameEl) this.heroNameEl.textContent = def.name;
+    if (this.roleBadgeEl) {
+      this.roleBadgeEl.textContent = def.role.toUpperCase();
+      this.roleBadgeEl.style.background = vis.accentHex || accentHex;
+    }
+    if (this.weaponBadgeEl) {
+      this.weaponBadgeEl.textContent = `${vis.weaponEmoji} ${vis.weaponLabel}`;
+    }
+    if (this.blurbEl) this.blurbEl.textContent = def.blurb;
+    if (this.sigEl) this.sigEl.textContent = def.signature;
+
+    if (this.statFills) {
+      const pct = (v: number, max: number) => `${Math.max(12, Math.min(100, Math.round((v / max) * 100)))}%`;
+      this.statFills.hp.val.textContent = String(def.base.maxHealth);
+      this.statFills.hp.fill.style.width = pct(def.base.maxHealth, 125);
+
+      this.statFills.atk.val.textContent = String(def.base.damage);
+      this.statFills.atk.fill.style.width = pct(def.base.damage, 16);
+
+      this.statFills.mag.val.textContent = String(def.base.maxMana);
+      this.statFills.mag.fill.style.width = pct(def.base.maxMana, 115);
+
+      this.statFills.spd.val.textContent = String(def.base.speed);
+      this.statFills.spd.fill.style.width = pct(def.base.speed, 160);
+    }
+
+    const playLabel = this.twoPlayer && this.picking === 1 ? 'NEXT: PLAYER 2 →' : 'PLAY!';
+    this.playBtns.forEach((b) => {
+      b.textContent = playLabel;
     });
-    zone.on('pointerdown', () => this.choose(idx));
-    cont.add(zone);
 
-    return cont;
+    this.cardEls.forEach((btn, idx) => {
+      const isSelected = idx === this.cursor;
+      btn.classList.toggle('selected', isSelected);
+      btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+      if (isSelected) {
+        btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      }
+    });
   }
 
-  private move(d: number): void {
-    this.cursor = Phaser.Math.Wrap(this.cursor + d, 0, ALL_CLASSES.length);
-    audio.sfx('ui_move');
-    this.updateHighlight();
-  }
-
-  private updateHighlight(): void {
-    const card = this.cards[this.cursor];
-    const gold = parseInt(C.hudBorder.slice(1), 16);
-    const neon = parseInt(C.hudNeon.slice(1), 16);
-    this.highlight.clear();
-    this.highlight.lineStyle(4, gold, 1);
-    this.highlight.strokeRoundedRect(card.x - 4, card.y - 4, this.cardW + 8, this.cardH + 8, 10);
-    this.highlight.lineStyle(1.5, neon, 0.75);
-    this.highlight.strokeRoundedRect(card.x - 1, card.y - 1, this.cardW + 2, this.cardH + 2, 8);
-    this.highlight.fillStyle(neon, 1);
-    this.highlight.fillRect(card.x - 2, card.y - 2, 5, 5);
-    this.highlight.fillRect(card.x + this.cardW - 3, card.y - 2, 5, 5);
-    this.highlight.fillRect(card.x - 2, card.y + this.cardH - 3, 5, 5);
-    this.highlight.fillRect(card.x + this.cardW - 3, card.y + this.cardH - 3, 5, 5);
-    // the detail strip tells the highlighted hero's story
-    const def = HEROES[ALL_CLASSES[this.cursor]];
-    if (this.detailName) {
-      this.detailName.setText(`${def.name} — ${def.role}`).setColor(numHex(CLASS_HUD_COLORS[ALL_CLASSES[this.cursor]]));
-      this.detailSig.setText(def.signature);
-      this.detailBlurb.setText(def.blurb);
-    }
-  }
-
-  private updatePrompt(): void {
-    if (this.picking === 1) {
-      this.prompt.setText('PLAYER 1 — CHOOSE YOUR HERO').setColor(numHex(CLASS_HUD_COLORS.vanguard));
-    } else {
-      this.prompt.setText('PLAYER 2 — CHOOSE YOUR HERO').setColor(numHex(CLASS_HUD_COLORS.thief));
-    }
-  }
-
-  private choose(idx: number): void {
-    this.cursor = idx;
-    this.updateHighlight();
-    const cls = ALL_CLASSES[idx];
+  private confirmCurrent(): void {
+    if (this.launching) return;
+    const cls = ALL_CLASSES[this.cursor];
     audio.sfx('ui_select');
+
     if (this.picking === 1) {
-      this.p1 = cls;
       this.registry.set('p1Class', cls);
       if (this.twoPlayer) {
         this.picking = 2;
-        this.updatePrompt();
+        this.syncSelectionUI();
         return;
       }
     } else {
       this.registry.set('p2Class', cls);
     }
-    this.startDungeon();
-  }
 
-  private startDungeon(): void {
-    this.cameras.main.fadeOut(240, 0, 0, 0);
-    this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('DungeonScene'));
+    this.launching = true;
+    this.unmountOverlay();
+    this.scene.start('DungeonScene');
   }
 }

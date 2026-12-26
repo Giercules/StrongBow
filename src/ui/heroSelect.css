@@ -1,0 +1,659 @@
+/* StrongBow — Sunlit Hearthwatch Toy-Diorama Hero Select Overlay
+   Matches the Echoes-of-Wisdom 3D Hearthwatch Town aesthetic & Sinkhole visual card standards. */
+
+#sb-hero-select {
+  position: fixed;
+  top: var(--sa-chrome, 56px);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 22px 16px;
+  gap: 10px;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: "Trebuchet MS", "Nunito", system-ui, -apple-system, sans-serif;
+  color: #2c1810;
+  overflow: hidden;
+}
+
+/* Subtle bottom-only sunny vignette so the 7-card dock reads crisp over the meadow */
+#sb-hero-select::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 220px;
+  background: linear-gradient(180deg, rgba(25, 42, 24, 0) 0%, rgba(20, 34, 22, 0.32) 100%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+#sb-hero-select > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- Top Title Ribbon ---------- */
+.sb-hs-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.sb-hs-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 26px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fffaf0 0%, #f3e2be 100%);
+  border: 3px solid #9a6328;
+  box-shadow:
+    0 5px 0 #6e4219,
+    0 8px 20px rgba(32, 18, 6, 0.28),
+    inset 0 2px 0 rgba(255, 255, 255, 0.85);
+}
+
+.sb-hs-banner-icon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.sb-hs-title {
+  margin: 0;
+  font-family: "Cinzel", Georgia, serif;
+  font-weight: 800;
+  font-size: 22px;
+  letter-spacing: 0.08em;
+  color: #4a2810;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.sb-hs-p2-pill {
+  display: none;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  border: 2px solid #e0f2fe;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  box-shadow: 0 3px 0 #0369a1;
+}
+
+.sb-hs-p2-pill.visible {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ---------- Main Split Stage (3D Turntable Left + Parchment Card Right) ---------- */
+.sb-hs-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(340px, 440px);
+  gap: 18px;
+  align-items: center;
+  max-width: 1260px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* Interactive transparent 3D turntable drag stage */
+.sb-hs-stage {
+  height: 100%;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 8px;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.sb-hs-stage:active {
+  cursor: grabbing;
+}
+
+.sb-hs-drag-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(255, 250, 238, 0.86);
+  border: 2px solid rgba(154, 99, 40, 0.55);
+  color: #5c3618;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  box-shadow: 0 3px 10px rgba(24, 16, 8, 0.18);
+  backdrop-filter: blur(4px);
+}
+
+/* Warm Sunlit Parchment & Timber Hero Detail Card */
+.sb-hs-detail {
+  pointer-events: auto;
+  background: linear-gradient(180deg, #fffdf7 0%, #f7ebd2 100%);
+  border: 3px solid #9a6328;
+  border-radius: 22px;
+  padding: 16px 18px 16px;
+  box-shadow:
+    0 7px 0 #6e4219,
+    0 16px 32px rgba(28, 16, 6, 0.3),
+    inset 0 2px 0 rgba(255, 255, 255, 0.92);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.sb-hs-detail-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sb-hs-name-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sb-hs-hero-name {
+  margin: 0;
+  font-family: "Cinzel", Georgia, serif;
+  font-weight: 800;
+  font-size: 28px;
+  line-height: 1.05;
+  color: #3d1f0c;
+}
+
+.sb-hs-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.sb-hs-role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ffffff;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.22);
+}
+
+.sb-hs-weapon-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #efe0bd;
+  border: 1.5px solid #c59b52;
+  color: #5a3414;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.sb-hs-blurb {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #5c3a1e;
+  font-weight: 600;
+}
+
+/* Kid-Friendly Color-Coded Stat Bars */
+.sb-hs-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.65);
+  border: 2px solid #dfc594;
+}
+
+.sb-hs-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sb-hs-stat-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #5a3414;
+}
+
+.sb-hs-stat-val {
+  color: #2c1810;
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-hs-stat-track {
+  height: 10px;
+  border-radius: 999px;
+  background: #e5d4b1;
+  border: 1.5px solid #c9ad78;
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+.sb-hs-stat-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4);
+}
+
+.sb-hs-stat-fill.hp  { background: linear-gradient(90deg, #f87171, #ef4444); }
+.sb-hs-stat-fill.atk { background: linear-gradient(90deg, #fbbf24, #f59e0b); }
+.sb-hs-stat-fill.mag { background: linear-gradient(90deg, #60a5fa, #8b5cf6); }
+.sb-hs-stat-fill.spd { background: linear-gradient(90deg, #34d399, #10b981); }
+
+/* Signature Power Callout */
+.sb-hs-sig {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fef3c7 0%, #fde68a 100%);
+  border: 2px solid #d97706;
+  color: #5b2e07;
+  font-size: 12px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+.sb-hs-sig-star {
+  font-size: 15px;
+  line-height: 1.1;
+  flex-shrink: 0;
+}
+
+/* Big Bright Kid-Friendly Green PLAY! Button (Sinkhole Standard) */
+.sb-hs-play-btn {
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 22px;
+  border-radius: 16px;
+  border: 3px solid #dcfce7;
+  background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+  box-shadow:
+    0 6px 0 #15803d,
+    0 12px 24px rgba(22, 163, 74, 0.42),
+    inset 0 2px 0 rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+  font-family: "Trebuchet MS", system-ui, -apple-system, sans-serif;
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-shadow: 0 2px 3px rgba(10, 62, 28, 0.55);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transition: transform 0.08s ease, filter 0.12s ease, box-shadow 0.08s ease;
+  touch-action: manipulation;
+}
+
+.sb-hs-play-btn:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.sb-hs-play-btn:active {
+  transform: translateY(4px);
+  box-shadow:
+    0 2px 0 #15803d,
+    0 5px 12px rgba(22, 163, 74, 0.35);
+}
+
+/* ---------- Bottom Sinkhole-Standard 7-Hero Visual Card Roster ---------- */
+.sb-hs-roster-wrap {
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 1260px;
+  margin: 0 auto;
+  pointer-events: auto;
+}
+
+.sb-hs-roster {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sb-hs-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #fffdf7 0%, #f3e4c3 100%);
+  border: 3px solid #9a6328;
+  box-shadow:
+    0 5px 0 #6e4219,
+    0 8px 16px rgba(20, 12, 4, 0.25);
+  cursor: pointer;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.14s ease, box-shadow 0.14s ease;
+  touch-action: manipulation;
+  text-align: center;
+  font-family: inherit;
+  color: inherit;
+}
+
+.sb-hs-card:hover {
+  transform: translateY(-4px);
+}
+
+.sb-hs-card.selected {
+  transform: translateY(-7px);
+  border-color: #facc15;
+  background: linear-gradient(180deg, #fffef5 0%, #fef0b3 100%);
+  box-shadow:
+    0 7px 0 #b45309,
+    0 0 0 3px rgba(250, 204, 21, 0.7),
+    0 14px 26px rgba(234, 179, 8, 0.42);
+}
+
+/* Golden Star Badge on selected card (Sinkhole standard) */
+.sb-hs-star {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+  border: 2.5px solid #ffffff;
+  color: #78350f;
+  font-size: 16px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 8px rgba(120, 53, 15, 0.4);
+  opacity: 0;
+  transform: scale(0.4) rotate(-25deg);
+  transition: opacity 0.16s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+  pointer-events: none;
+}
+
+.sb-hs-card.selected .sb-hs-star {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+
+.sb-hs-card-art {
+  width: 100%;
+  height: 70px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.65);
+  box-shadow: inset 0 -10px 18px rgba(0, 0, 0, 0.16);
+}
+
+.sb-hs-card-art svg {
+  width: 52px;
+  height: 52px;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.28));
+  transition: transform 0.16s ease;
+}
+
+.sb-hs-card.selected .sb-hs-card-art svg {
+  transform: scale(1.1);
+}
+
+.sb-hs-card-name {
+  margin-top: 6px;
+  font-family: "Cinzel", Georgia, serif;
+  font-weight: 800;
+  font-size: 13px;
+  line-height: 1.1;
+  color: #3d1f0c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.sb-hs-card-role {
+  margin-top: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ffffff;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
+}
+
+.sb-hs-card-key {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  background: rgba(255, 252, 240, 0.85);
+  color: #5c3415;
+  font-size: 10px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+/* Mobile-only pinned PLAY bar (hidden on desktop where PLAY! sits in detail card) */
+.sb-hs-mobile-play {
+  display: none;
+}
+
+/* ---------- Tablet Adjustments ---------- */
+@media (max-width: 1024px) {
+  #sb-hero-select {
+    padding: 10px 14px 12px;
+    gap: 8px;
+  }
+  .sb-hs-main {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+    gap: 12px;
+  }
+  .sb-hs-card-art {
+    height: 58px;
+  }
+  .sb-hs-card-art svg {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* ---------- Portrait Phone (390x844 and narrow viewports) ---------- */
+@media (max-width: 760px), (orientation: portrait) {
+  #sb-hero-select {
+    padding: 8px 10px max(10px, env(safe-area-inset-bottom));
+    gap: 7px;
+  }
+
+  .sb-hs-banner {
+    padding: 5px 16px;
+    border-width: 2.5px;
+  }
+
+  .sb-hs-banner-icon {
+    font-size: 16px;
+  }
+
+  .sb-hs-title {
+    font-size: 15px;
+    letter-spacing: 0.06em;
+  }
+
+  .sb-hs-main {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    align-items: stretch;
+  }
+
+  /* Upper open window for centered 3D KayKit hero turntable */
+  .sb-hs-stage {
+    flex: 1 1 auto;
+    min-height: 175px;
+    padding-bottom: 2px;
+  }
+
+  .sb-hs-drag-hint {
+    font-size: 11px;
+    padding: 3px 10px;
+  }
+
+  /* Compact Parchment Info + 2x2 Stats Ribbon */
+  .sb-hs-detail {
+    padding: 9px 11px;
+    border-radius: 16px;
+    border-width: 2.5px;
+    gap: 6px;
+    box-shadow: 0 4px 0 #6e4219, 0 8px 16px rgba(28, 16, 6, 0.25);
+  }
+
+  .sb-hs-hero-name {
+    font-size: 19px;
+  }
+
+  .sb-hs-blurb {
+    display: none;
+  }
+
+  .sb-hs-stats {
+    padding: 6px 8px;
+    gap: 5px 10px;
+    border-radius: 10px;
+  }
+
+  .sb-hs-stat-track {
+    height: 7px;
+  }
+
+  .sb-hs-sig {
+    padding: 5px 8px;
+    font-size: 11px;
+    line-height: 1.25;
+  }
+
+  /* Move PLAY! button out of detail card to the dedicated bottom pinned bar on mobile */
+  .sb-hs-detail .sb-hs-play-btn {
+    display: none;
+  }
+
+  .sb-hs-roster-wrap {
+    overflow-x: auto;
+    overflow-y: visible;
+    padding: 10px 2px 4px;
+    margin-top: -6px;
+    scrollbar-width: none;
+  }
+
+  .sb-hs-roster-wrap::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sb-hs-roster {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(76px, 1fr));
+    gap: 7px;
+  }
+
+  .sb-hs-card {
+    padding: 4px;
+    border-radius: 13px;
+    border-width: 2.5px;
+    box-shadow: 0 4px 0 #6e4219;
+  }
+
+  .sb-hs-card.selected {
+    transform: translateY(-4px);
+    box-shadow:
+      0 5px 0 #b45309,
+      0 0 0 2px rgba(250, 204, 21, 0.75);
+  }
+
+  .sb-hs-card-art {
+    height: 44px;
+    border-radius: 8px;
+  }
+
+  .sb-hs-card-art svg {
+    width: 34px;
+    height: 34px;
+  }
+
+  .sb-hs-card-key {
+    display: none;
+  }
+
+  .sb-hs-card-name {
+    font-size: 11px;
+    margin-top: 4px;
+  }
+
+  .sb-hs-card-role {
+    font-size: 8.5px;
+    padding: 1px 5px;
+  }
+
+  .sb-hs-star {
+    width: 22px;
+    height: 22px;
+    font-size: 13px;
+    top: -8px;
+    right: -6px;
+  }
+
+  .sb-hs-mobile-play {
+    display: block;
+    flex-shrink: 0;
+    pointer-events: auto;
+  }
+
+  .sb-hs-mobile-play .sb-hs-play-btn {
+    min-height: 50px;
+    font-size: 21px;
+    border-radius: 14px;
+    padding: 8px 16px;
+  }
+}

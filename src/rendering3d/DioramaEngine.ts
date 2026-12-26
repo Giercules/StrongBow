@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GAME_HEIGHT, GAME_WIDTH, PLAY_AREA_WIDTH, PLAY_AREA_X, TILE_SIZE } from '../core/constants';
-import type { LevelData, ThemeId } from '../core/types';
+import type { HeroClassId, LevelData, ThemeId } from '../core/types';
+import { CLASS_HUD_COLORS } from '../core/constants';
 import { DIORAMA_THEMES, getToyMaterial } from './palettes';
 import {
   createBreakableMesh,
@@ -8,6 +9,7 @@ import {
   createEnemyFigurine,
   createGeneratorMesh,
   createHeroFigurine,
+  heroGlbFor,
   createLockedDoorMesh,
   createNpcFigurine,
   createPickupMesh,
@@ -19,7 +21,7 @@ import {
   type HeroRig,
 } from './meshes';
 import { buildDioramaWorld, type BuiltWorld } from './worldBuilder';
-import { CORE_DUNGEON_MODELS, CORE_TOWN_MODELS, Models } from './ModelLibrary';
+import { CORE_DUNGEON_MODELS, CORE_TOWN_MODELS, Models, type CharacterAnimHandle } from './ModelLibrary';
 import type { DioramaFrameState, DioramaMode } from './types';
 
 interface Particle {
@@ -59,6 +61,25 @@ export class DioramaEngine {
   private menuWater: THREE.Mesh | null = null;
   private menuPortalSwirl: THREE.Mesh | null = null;
   private menuStartTime = performance.now();
+
+  // Hero-select live 3D KayKit turntable diorama
+  private heroSelectGroup: THREE.Group | null = null;
+  private heroSelectTurntable: THREE.Group | null = null;
+  private heroSelectModelSlot: THREE.Group | null = null;
+  private heroSelectClass: HeroClassId = 'vanguard';
+  private heroSelectAnim: CharacterAnimHandle | null = null;
+  private heroSelectRingMat: THREE.MeshBasicMaterial | null = null;
+  private heroSelectGlowLight: THREE.PointLight | null = null;
+  private heroSelectRimLight: THREE.DirectionalLight | null = null;
+  private heroSelectSwapBurst: THREE.Mesh | null = null;
+  private heroSelectSwapT = 1;
+  private heroSelectUserRot = 0;
+  private heroSelectAutoRot = 0;
+  private heroSelectLastDragAt = 0;
+  private heroSelectPortalSwirl: THREE.Mesh | null = null;
+  private heroSelectFireflies: THREE.Mesh[] = [];
+  private heroSelectMotes: THREE.Mesh[] = [];
+  private heroSelectLoadToken = 0;
 
   // Dungeon world & dynamic entity pools
   private builtWorld: BuiltWorld | null = null;
@@ -156,6 +177,7 @@ export class DioramaEngine {
     if (mode === 'hidden') {
       this.canvas.style.display = 'none';
       this.stopMenuLoop();
+      this.clearHeroSelectDiorama();
       return;
     }
 
@@ -163,13 +185,23 @@ export class DioramaEngine {
     this.syncViewport();
 
     if (mode === 'menu') {
+      this.stopMenuLoop();
       this.clearDungeonWorld();
+      this.clearHeroSelectDiorama();
       this.ensureMenuDiorama();
       this.applyTheme('town', false);
       this.startMenuLoop();
+    } else if (mode === 'hero-select') {
+      this.stopMenuLoop();
+      this.clearDungeonWorld();
+      this.clearMenuDiorama();
+      this.ensureHeroSelectDiorama();
+      this.applyTheme('town', false);
+      this.startHeroSelectLoop();
     } else {
       this.stopMenuLoop();
       this.clearMenuDiorama();
+      this.clearHeroSelectDiorama();
     }
   }
 
@@ -189,7 +221,12 @@ export class DioramaEngine {
     let width = pRect.width;
     let height = pRect.height;
 
-    if (this.mode === 'dungeon') {
+    if (this.mode === 'hero-select') {
+      left = 0;
+      top = 0;
+      width = appRect.width;
+      height = appRect.height;
+    } else if (this.mode === 'dungeon') {
       const scaleX = pRect.width / GAME_WIDTH;
       left += PLAY_AREA_X * scaleX;
       width = PLAY_AREA_WIDTH * scaleX;
@@ -467,6 +504,415 @@ export class DioramaEngine {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+  }
+
+  // =========================================================================
+  // LIVE HEARTHWATCH HERO-SELECT 3D KAYKIT TURNTABLE DIORAMA
+  // =========================================================================
+  setHeroSelectClass(classId: HeroClassId): void {
+    this.heroSelectClass = classId;
+    if (this.mode !== 'hero-select') return;
+    this.ensureHeroSelectDiorama();
+    this.rebuildHeroSelectModel(classId);
+  }
+
+  nudgeHeroSelectRotation(deltaRad: number): void {
+    this.heroSelectUserRot += deltaRad;
+    this.heroSelectLastDragAt = performance.now();
+  }
+
+  private ensureHeroSelectDiorama(): void {
+    if (this.heroSelectGroup) return;
+
+    // Preload all 5 KayKit Adventurer models + Hearthwatch background cottages
+    void Models.preload([
+      'chars/Knight.glb',
+      'chars/Barbarian.glb',
+      'chars/Mage.glb',
+      'chars/Rogue.glb',
+      'chars/Rogue_Hooded.glb',
+      'town/building_tavern_yellow.gltf',
+      'town/building_home_A_blue.gltf',
+      'town/building_home_A_red.gltf',
+      'town/building_windmill_yellow.gltf',
+      'town/building_tower_A_blue.gltf',
+      'town/tree_single_A.gltf',
+      'town/tree_single_B.gltf',
+      'town/fence_wood_straight.gltf',
+      'town/barrel.gltf',
+      'town/flag_red.gltf',
+      'town/flag_blue.gltf',
+    ]);
+
+    const g = new THREE.Group();
+    this.heroSelectGroup = g;
+    this.heroSelectFireflies = [];
+    this.heroSelectMotes = [];
+
+    // Sunlit Hearthwatch meadow ground plane extending behind the pedestal
+    const meadow = new THREE.Mesh(
+      new THREE.CylinderGeometry(18, 16, 1.4, 36),
+      getToyMaterial(0x58c95a, { roughness: 0.52, clearcoat: 0.2 })
+    );
+    meadow.position.y = -0.95;
+    meadow.receiveShadow = true;
+    g.add(meadow);
+
+    // Subtle rolling sunny hills in the far background
+    const hillSpecs: [number, number, number, number, number][] = [
+      [-9.5, -8.5, 5.2, 2.2, 0x4cc052],
+      [0.5, -11.5, 6.5, 2.8, 0x46b84c],
+      [10.2, -7.8, 5.0, 2.1, 0x52c757],
+    ];
+    for (const [hx, hz, hr, hh, hc] of hillSpecs) {
+      const hill = new THREE.Mesh(
+        new THREE.SphereGeometry(hr, 18, 12),
+        getToyMaterial(hc, { roughness: 0.58, clearcoat: 0.12 })
+      );
+      hill.scale.set(1.25, hh / hr, 0.9);
+      hill.position.set(hx, -0.5, hz);
+      hill.receiveShadow = true;
+      g.add(hill);
+    }
+
+    // Winding warm cobblestone path leading from the hero pedestal into Hearthwatch Town
+    const pathCobbleMat = getToyMaterial(0xe7d9be, { roughness: 0.54, clearcoat: 0.16 });
+    const pathStones: [number, number, number][] = [
+      [0.0, -2.5, 0.72],
+      [0.4, -3.5, 0.68],
+      [-0.3, -4.5, 0.75],
+      [0.2, -5.6, 0.7],
+      [-0.5, -6.7, 0.65],
+      [-2.6, -2.1, 0.58],
+      [2.6, -2.0, 0.58],
+    ];
+    for (const [px, pz, pr] of pathStones) {
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(pr, pr * 1.06, 0.12, 10), pathCobbleMat);
+      st.position.set(px, -0.22, pz);
+      st.receiveShadow = true;
+      g.add(st);
+    }
+
+    // ---- CHARMING MINIATURE COBBLESTONE & GRASS HERO TURNTABLE PEDESTAL ----
+    const turntable = new THREE.Group();
+    turntable.position.set(0, 0, 0);
+    g.add(turntable);
+    this.heroSelectTurntable = turntable;
+
+    // Chunky warm timber outer plinth
+    const timberBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.08, 2.26, 0.36, 32),
+      getToyMaterial(0x8c552b, { roughness: 0.48, clearcoat: 0.25 })
+    );
+    timberBase.position.y = -0.14;
+    timberBase.castShadow = true;
+    timberBase.receiveShadow = true;
+    turntable.add(timberBase);
+
+    // Carved warm sandstone curb ring
+    const stoneCurb = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.88, 1.98, 0.26, 28),
+      getToyMaterial(0xd9ccb2, { roughness: 0.52, clearcoat: 0.22 })
+    );
+    stoneCurb.position.y = 0.08;
+    stoneCurb.castShadow = true;
+    stoneCurb.receiveShadow = true;
+    turntable.add(stoneCurb);
+
+    // Mossy cobblestone top disc
+    const topDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.66, 1.72, 0.16, 24),
+      getToyMaterial(0xeae0c8, { roughness: 0.46, clearcoat: 0.24 })
+    );
+    topDisc.position.y = 0.18;
+    topDisc.receiveShadow = true;
+    turntable.add(topDisc);
+
+    // Decorative individual cobblestone pavers around the pedestal top
+    const paverMatA = getToyMaterial(0xdccfb4, { roughness: 0.5, clearcoat: 0.2 });
+    const paverMatB = getToyMaterial(0xcabca0, { roughness: 0.54, clearcoat: 0.16 });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const paver = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.31, 0.07, 7),
+        i % 2 === 0 ? paverMatA : paverMatB
+      );
+      paver.position.set(Math.cos(a) * 1.18, 0.24, Math.sin(a) * 1.18);
+      paver.rotation.y = a;
+      paver.receiveShadow = true;
+      turntable.add(paver);
+    }
+
+    // Lush grass tufts & colorful wildflowers hugging the cobblestone rim
+    const tuftMat = getToyMaterial(0x4ade80, { roughness: 0.42, clearcoat: 0.28 });
+    const flowerPalette = [0xffe066, 0xff7aa2, 0xffffff, 0x7dd3fc, 0xfbbf24];
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + 0.15;
+      const r = 1.76 + (i % 2) * 0.16;
+      const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), tuftMat);
+      tuft.scale.set(1.2, 0.65, 1.0);
+      tuft.position.set(Math.cos(a) * r, 0.12, Math.sin(a) * r);
+      turntable.add(tuft);
+
+      if (i % 2 === 0) {
+        const fl = new THREE.Mesh(
+          new THREE.SphereGeometry(0.085, 7, 6),
+          getToyMaterial(flowerPalette[i % flowerPalette.length], { roughness: 0.25, clearcoat: 0.55 })
+        );
+        fl.position.set(Math.cos(a + 0.08) * (r + 0.05), 0.25, Math.sin(a + 0.08) * (r + 0.05));
+        turntable.add(fl);
+      }
+    }
+
+    // Glowing class-tinted magic ring inlaid on the pedestal
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: CLASS_HUD_COLORS[this.heroSelectClass] ?? 0x60a5fa,
+      transparent: true,
+      opacity: 0.85,
+    });
+    this.heroSelectRingMat = ringMat;
+    const magicRing = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.055, 10, 36), ringMat);
+    magicRing.rotation.x = Math.PI / 2;
+    magicRing.position.y = 0.27;
+    turntable.add(magicRing);
+
+    // Expanding swap burst ring (animates outward on hero change)
+    const burstMat = new THREE.MeshBasicMaterial({
+      color: 0xffe87a,
+      transparent: true,
+      opacity: 0,
+    });
+    const burst = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.06, 8, 32), burstMat);
+    burst.rotation.x = Math.PI / 2;
+    burst.position.y = 0.34;
+    turntable.add(burst);
+    this.heroSelectSwapBurst = burst;
+
+    // Orbiting class-colored magical motes around the hero
+    for (let i = 0; i < 6; i++) {
+      const mote = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.075, 0),
+        new THREE.MeshBasicMaterial({ color: 0xffe87a, transparent: true, opacity: 0.9 })
+      );
+      g.add(mote);
+      this.heroSelectMotes.push(mote);
+    }
+
+    // Slot where the live KayKit 3D Hero stands on top of the cobblestone pedestal
+    const modelSlot = new THREE.Group();
+    modelSlot.position.set(0, 0.26, 0);
+    turntable.add(modelSlot);
+    this.heroSelectModelSlot = modelSlot;
+
+    // ---- HEARTHWATCH TOWN SCENERY ARC IN THE BACKGROUND ----
+    const townScenery: { path: string; x: number; z: number; rotY: number; h: number }[] = [
+      { path: 'town/building_tavern_yellow.gltf', x: -5.4, z: -4.8, rotY: 0.55, h: 3.4 },
+      { path: 'town/building_home_A_blue.gltf', x: -2.0, z: -7.2, rotY: 0.18, h: 2.8 },
+      { path: 'town/building_windmill_yellow.gltf', x: 5.8, z: -6.4, rotY: -0.5, h: 4.5 },
+      { path: 'town/building_tower_A_blue.gltf', x: -7.8, z: -2.2, rotY: 0.8, h: 4.0 },
+      { path: 'town/tree_single_A.gltf', x: -3.6, z: -2.6, rotY: 0.4, h: 2.3 },
+      { path: 'town/tree_single_B.gltf', x: 3.7, z: -3.1, rotY: -0.6, h: 2.4 },
+      { path: 'town/tree_single_A.gltf', x: 6.8, z: -1.8, rotY: 1.1, h: 2.5 },
+      { path: 'town/tree_single_B.gltf', x: -6.2, z: 0.6, rotY: -0.3, h: 2.2 },
+      { path: 'town/fence_wood_straight.gltf', x: -2.8, z: -1.3, rotY: 0.45, h: 0.8 },
+      { path: 'town/fence_wood_straight.gltf', x: 2.9, z: -1.4, rotY: -0.45, h: 0.8 },
+      { path: 'town/barrel.gltf', x: -2.4, z: -0.5, rotY: 0.2, h: 0.72 },
+      { path: 'town/flag_blue.gltf', x: -2.6, z: -3.6, rotY: 0.3, h: 1.9 },
+      { path: 'town/flag_red.gltf', x: 2.6, z: -3.6, rotY: -0.3, h: 1.9 },
+    ];
+    for (const prop of townScenery) {
+      const holder = new THREE.Group();
+      holder.position.set(prop.x, -0.25, prop.z);
+      g.add(holder);
+      Models.attachStatic(holder, prop.path, { targetHeight: prop.h, rotY: prop.rotY });
+    }
+
+    // Glowing Hearthwatch Realm Portal softly swirling in the background
+    const portal = createPortalMesh();
+    portal.group.position.set(2.3, -0.25, -5.8);
+    portal.group.rotation.y = -0.35;
+    portal.group.scale.setScalar(1.15);
+    g.add(portal.group);
+    this.heroSelectPortalSwirl = portal.swirl;
+
+    // Warm golden floating fireflies across the meadow
+    for (let i = 0; i < 18; i++) {
+      const ff = new THREE.Mesh(
+        PARTICLE_GEO,
+        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xffe87a : 0x99f6ff })
+      );
+      ff.position.set((Math.random() - 0.5) * 11, 0.7 + Math.random() * 2.8, -1.5 + (Math.random() - 0.5) * 7);
+      g.add(ff);
+      this.heroSelectFireflies.push(ff);
+    }
+
+    // Warm golden-hour rim backlight + soft pedestal glow light
+    const rimLight = new THREE.DirectionalLight(0xffd27d, 1.8);
+    rimLight.position.set(-5, 6.5, -5.5);
+    g.add(rimLight);
+    this.heroSelectRimLight = rimLight;
+
+    const glowLight = new THREE.PointLight(CLASS_HUD_COLORS[this.heroSelectClass] ?? 0x60a5fa, 2.2, 6.5, 1.5);
+    glowLight.position.set(0, 1.3, 1.4);
+    g.add(glowLight);
+    this.heroSelectGlowLight = glowLight;
+
+    this.scene.add(g);
+    this.sunLight.position.set(7.5, 13.5, 9.5);
+    this.sunLight.target.position.set(0, 0.9, 0);
+
+    this.rebuildHeroSelectModel(this.heroSelectClass);
+  }
+
+  private rebuildHeroSelectModel(classId: HeroClassId): void {
+    if (!this.heroSelectModelSlot) return;
+    const token = ++this.heroSelectLoadToken;
+
+    // Clear previous hero model cleanly
+    this.heroSelectAnim = null;
+    while (this.heroSelectModelSlot.children.length > 0) {
+      this.heroSelectModelSlot.remove(this.heroSelectModelSlot.children[0]);
+    }
+
+    const colorHex = CLASS_HUD_COLORS[classId] ?? 0x60a5fa;
+    if (this.heroSelectRingMat) this.heroSelectRingMat.color.setHex(colorHex);
+    if (this.heroSelectGlowLight) this.heroSelectGlowLight.color.setHex(colorHex);
+    for (let i = 0; i < this.heroSelectMotes.length; i++) {
+      const mat = this.heroSelectMotes[i].material as THREE.MeshBasicMaterial;
+      mat.color.setHex(i % 2 === 0 ? colorHex : 0xffe87a);
+    }
+    if (this.heroSelectSwapBurst) {
+      (this.heroSelectSwapBurst.material as THREE.MeshBasicMaterial).color.setHex(colorHex);
+    }
+
+    // Trigger smooth spring pop-in & sparkle ring burst
+    this.heroSelectSwapT = 0;
+    this.heroSelectModelSlot.scale.setScalar(0.68);
+
+    // Instant cute figurine placeholder that hides automatically the moment KayKit GLB attaches
+    const fallback = createHeroFigurine(classId);
+    fallback.group.scale.setScalar(1.55);
+    this.heroSelectModelSlot.add(fallback.group);
+
+    const glbPath = heroGlbFor(classId);
+    Models.attachCharacter(this.heroSelectModelSlot, glbPath, {
+      targetHeight: 2.38,
+      rotY: 0,
+      hideOnLoad: fallback.group,
+      onReady: (handle) => {
+        if (token !== this.heroSelectLoadToken) return;
+        this.heroSelectAnim = handle;
+        handle.play('idle');
+      },
+    });
+  }
+
+  private startHeroSelectLoop(): void {
+    if (this.rafId !== null) return;
+    let lastTime = performance.now();
+    this.menuStartTime = lastTime;
+
+    const tick = (now: number) => {
+      if (this.mode !== 'hero-select') {
+        this.rafId = null;
+        return;
+      }
+      const dt = Math.min(0.05, (now - lastTime) * 0.001);
+      lastTime = now;
+      const t = (now - this.menuStartTime) * 0.001;
+
+      // Update KayKit character idle AnimationMixer
+      if (this.heroSelectAnim) {
+        this.heroSelectAnim.mixer.update(dt);
+      }
+
+      // Gentle auto-rotation unless the user just dragged the turntable
+      if (now - this.heroSelectLastDragAt > 1400) {
+        this.heroSelectAutoRot += dt * 0.38;
+      }
+
+      if (this.heroSelectModelSlot) {
+        // Spring pop-in animation on hero switch
+        if (this.heroSelectSwapT < 1) {
+          this.heroSelectSwapT = Math.min(1, this.heroSelectSwapT + dt * 3.6);
+          const p = this.heroSelectSwapT;
+          // Overshoot ease-out
+          const spring = 1 - Math.pow(1 - p, 3) * Math.cos(p * Math.PI * 1.35);
+          this.heroSelectModelSlot.scale.setScalar(0.68 + 0.32 * spring);
+        } else {
+          this.heroSelectModelSlot.scale.setScalar(1);
+        }
+        // Subtle idle breathing / bobbing & turntable rotation
+        this.heroSelectModelSlot.position.y = 0.26 + Math.sin(t * 2.5) * 0.045;
+        this.heroSelectModelSlot.rotation.y =
+          this.heroSelectUserRot + Math.sin(this.heroSelectAutoRot) * 0.65 + (1 - this.heroSelectSwapT) * 1.35;
+      }
+
+      // Expanding sparkle ring burst on hero swap
+      if (this.heroSelectSwapBurst) {
+        const bMat = this.heroSelectSwapBurst.material as THREE.MeshBasicMaterial;
+        if (this.heroSelectSwapT < 1) {
+          const p = this.heroSelectSwapT;
+          this.heroSelectSwapBurst.scale.setScalar(0.6 + p * 1.25);
+          bMat.opacity = (1 - p) * 0.9;
+        } else {
+          bMat.opacity = 0;
+        }
+      }
+
+      // Orbiting class motes
+      for (let i = 0; i < this.heroSelectMotes.length; i++) {
+        const m = this.heroSelectMotes[i];
+        const a = t * 1.25 + (i / this.heroSelectMotes.length) * Math.PI * 2;
+        const r = 1.25 + Math.sin(t * 2 + i) * 0.12;
+        m.position.set(Math.cos(a) * r, 0.7 + ((i % 3) * 0.55) + Math.sin(t * 2.4 + i) * 0.16, Math.sin(a) * r);
+        m.rotation.y = t * 2.2 + i;
+      }
+
+      if (this.heroSelectPortalSwirl) {
+        this.heroSelectPortalSwirl.rotation.z = t * 1.4;
+      }
+
+      for (let i = 0; i < this.heroSelectFireflies.length; i++) {
+        const ff = this.heroSelectFireflies[i];
+        ff.position.y = 0.9 + Math.sin(t * 1.4 + i) * 0.42 + (i % 3) * 0.45;
+      }
+
+      // Responsive camera framing:
+      // Desktop/landscape frames the pedestal in left-center; portrait phone centers it in the upper showcase window
+      const isLandscape = this.camera.aspect >= 1.12;
+      if (isLandscape) {
+        const swayX = Math.sin(t * 0.35) * 0.25;
+        this.camera.position.set(1.45 + swayX, 3.05, 7.6);
+        this.camera.lookAt(1.45, 0.98, 0);
+      } else {
+        const swayX = Math.sin(t * 0.35) * 0.18;
+        this.camera.position.set(swayX, 3.65, 10.7);
+        this.camera.lookAt(0, -0.82, 0);
+      }
+
+      this.renderer.render(this.scene, this.camera);
+      this.rafId = requestAnimationFrame(tick);
+    };
+
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  private clearHeroSelectDiorama(): void {
+    this.heroSelectLoadToken++;
+    this.heroSelectAnim = null;
+    if (!this.heroSelectGroup) return;
+    this.scene.remove(this.heroSelectGroup);
+    this.heroSelectGroup = null;
+    this.heroSelectTurntable = null;
+    this.heroSelectModelSlot = null;
+    this.heroSelectRingMat = null;
+    this.heroSelectGlowLight = null;
+    this.heroSelectRimLight = null;
+    this.heroSelectSwapBurst = null;
+    this.heroSelectPortalSwirl = null;
+    this.heroSelectFireflies = [];
+    this.heroSelectMotes = [];
   }
 
   // =========================================================================
