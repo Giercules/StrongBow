@@ -165,6 +165,8 @@ import { PickpocketUI, type PickpocketLoot } from '../ui/PickpocketUI';
 import { net, type CoopEnemy, type CoopLoot } from '../net/NetClient';
 import { getServerUrl, MULTIPLAYER_ENABLED, shouldReachGameServer } from '../net/serverConfig';
 import { touchState } from '../kiosk/touchState';
+import { DioramaEngine } from '../rendering3d/DioramaEngine';
+import type { DioramaFrameState } from '../rendering3d/types';
 
 interface Chest { sprite: Phaser.GameObjects.Image; itemId: string; questItemId?: string; opened: boolean; locked: boolean; x: number; y: number; }
 interface Shrine { sprite: Phaser.GameObjects.Image; used: boolean; x: number; y: number; }
@@ -596,6 +598,9 @@ export class DungeonScene extends Phaser.Scene {
   private nextNetId = 1;
   private coopLastSent = 0;
   private hudNextSync = 0;
+  private hidden2d = new WeakSet<Phaser.GameObjects.GameObject>();
+  private entityIdMap = new WeakMap<object, string>();
+  private nextDioramaId = 1;
 
   constructor() {
     super('DungeonScene');
@@ -629,7 +634,8 @@ export class DungeonScene extends Phaser.Scene {
     this.levelPxH = hPx;
     this.cameras.main.setViewport(PLAY_AREA_X, 0, PLAY_AREA_WIDTH, GAME_HEIGHT);
     if (wPx > PLAY_AREA_WIDTH || hPx > GAME_HEIGHT) this.cameras.main.setBounds(0, 0, wPx, hPx);
-    this.cameras.main.setBackgroundColor(this.level.ambientColor ?? 0x05060a);
+    this.cameras.main.transparent = true;
+    DioramaEngine.get().loadLevel(this.level);
     this.physics.world.setBounds(0, 0, wPx, hPx);
 
     // Phaser 4 real-time lighting: dim ambient + warm pools around the party
@@ -736,7 +742,7 @@ export class DungeonScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.cameraTarget, true, 0.12, 0.12);
     this.cameras.main.setZoom(OPTIMAL_ZOOM);
     this.centerSmallLevel();
-    this.cameras.main.fadeIn(260, 0, 0, 0);
+    // 3D Diorama opens cleanly without dark 2D fadeIn veil
     this.game.events.on('viewportresize', this.onViewportResize, this);
     this.events.once('shutdown', () => this.game.events.off('viewportresize', this.onViewportResize, this));
 
@@ -2117,6 +2123,7 @@ export class DungeonScene extends Phaser.Scene {
     this.updateLighting(time);
     if (this.wisp) this.updateFamiliar(time);
     this.updateCamera();
+    this.syncDiorama3d(time, delta);
     this.updateMinimap();
     // Touch edges are consumed once per frame, after menus (which run while paused) and gameplay.
     if (touchState.isVisible()) touchState.endFrame();
@@ -2128,6 +2135,230 @@ export class DungeonScene extends Phaser.Scene {
       this.syncHudData();
     }
     this.syncNet();
+  }
+
+  private dioramaKey(obj: object, prefix: string): string {
+    let k = this.entityIdMap.get(obj);
+    if (!k) {
+      k = `${prefix}_${this.nextDioramaId++}`;
+      this.entityIdMap.set(obj, k);
+    }
+    return k;
+  }
+
+  /** Hide 2D world-space Phaser objects (keeping screen-space UI/HUD/modals visible)
+   *  and push the live world snapshot to the Three.js Echoes of Wisdom diorama renderer. */
+  private syncDiorama3d(time: number, delta: number): void {
+    const cam = this.cameras.main;
+    // Hide any world-space Phaser object (scrollFactorX !== 0) so the crisp 3D diorama shows cleanly
+    const list = this.children.list;
+    for (let i = 0; i < list.length; i++) {
+      const child = list[i] as Phaser.GameObjects.GameObject & { scrollFactorX?: number; depth?: number };
+      if (this.hidden2d.has(child)) continue;
+      const sfx = child.scrollFactorX;
+      const d = child.depth ?? 0;
+      const isDark2dVignette = d >= DEPTH.VIGNETTE && d < DEPTH.CONTROLS;
+      if ((sfx !== undefined && sfx !== 0) || isDark2dVignette) {
+        cam.ignore(child);
+        this.hidden2d.add(child);
+      }
+    }
+
+    const heroes: DioramaFrameState['heroes'] = [];
+    const leader = this.players[this.activeIdx] ?? this.players[0];
+    const allParty: { h: Hero; isSummon: boolean }[] = [
+      ...this.players.map((h) => ({ h, isSummon: false })),
+      ...this.companions.map((h) => ({ h, isSummon: false })),
+      ...this.summons.map((h) => ({ h, isSummon: true })),
+    ];
+    for (const { h, isSummon } of allParty) {
+      const body = h.body as Phaser.Physics.Arcade.Body | null;
+      const attacking = h.attackUntil > time;
+      heroes.push({
+        id: this.dioramaKey(h, 'hero'),
+        x: h.x,
+        y: h.y,
+        vx: body ? body.velocity.x : 0,
+        vy: body ? body.velocity.y : 0,
+        classId: h.classId,
+        facing: h.facing,
+        alive: h.alive,
+        hp: h.health,
+        maxHp: h.stats.maxHealth,
+        isLeader: h === leader,
+        isSummon,
+        isAttacking: attacking,
+        attackProgress: attacking ? Math.max(0, Math.min(1, 1 - (h.attackUntil - time) / 260)) : 0,
+        sneaking: h.sneaking,
+      });
+    }
+
+    const enemies: DioramaFrameState['enemies'] = [];
+    for (const m of this.monsters) {
+      if (!m || !m.active) continue;
+      const body = m.body as Phaser.Physics.Arcade.Body | null;
+      enemies.push({
+        id: this.dioramaKey(m, 'mon'),
+        x: m.x,
+        y: m.y,
+        vx: body ? body.velocity.x : 0,
+        vy: body ? body.velocity.y : 0,
+        enemyId: m.enemyId,
+        isBoss: m.isBoss,
+        alive: m.alive,
+        hp: m.health,
+        maxHp: m.maxHealth,
+        scale: m.scaleX,
+      });
+    }
+
+    const generators: DioramaFrameState['generators'] = [];
+    for (const g of this.generators) {
+      if (!g || !g.active) continue;
+      generators.push({
+        id: this.dioramaKey(g, 'gen'),
+        x: g.x,
+        y: g.y,
+        enemyId: g.enemyId,
+        hp: g.health,
+        maxHp: g.maxHealth,
+        alive: g.alive,
+      });
+    }
+
+    const npcs: DioramaFrameState['npcs'] = [];
+    for (let i = 0; i < this.townNpcs.length; i++) {
+      const n = this.townNpcs[i];
+      if (!n.sprite.active) continue;
+      npcs.push({
+        id: this.dioramaKey(n, 'npc'),
+        x: n.sprite.x,
+        y: n.sprite.y,
+        vx: n.vx,
+        vy: n.vy,
+        kind: 'townsfolk',
+        variant: i,
+      });
+    }
+    for (let i = 0; i < this.merchants.length; i++) {
+      const m = this.merchants[i];
+      if (!m.sprite.active) continue;
+      npcs.push({
+        id: this.dioramaKey(m, 'merch'),
+        x: m.sprite.x,
+        y: m.sprite.y,
+        vx: 0,
+        vy: 0,
+        kind: 'merchant',
+        variant: i,
+      });
+    }
+    for (let i = 0; i < this.townLife.length; i++) {
+      const c = this.townLife[i];
+      if (!c.active) continue;
+      const isBfly = c.texture.key.includes('butterfly');
+      npcs.push({
+        id: this.dioramaKey(c, 'crit'),
+        x: c.x,
+        y: c.y,
+        vx: 0,
+        vy: 0,
+        kind: isBfly ? 'butterfly' : 'bird',
+        variant: i,
+      });
+    }
+    if (this.wisp) {
+      npcs.push({
+        id: 'lantern_wisp',
+        x: this.wisp.x,
+        y: this.wisp.y,
+        vx: 0,
+        vy: 0,
+        kind: 'wisp',
+        variant: 0,
+      });
+    }
+
+    const projectiles: DioramaFrameState['projectiles'] = [];
+    for (const p of this.projectiles) {
+      if (!p.spr.active) continue;
+      const isMagic = p.owner.classId === 'arcanist' || p.owner.classId === 'necromancer' || p.owner.classId === 'druid' || p.owner.classId === 'bard';
+      projectiles.push({
+        id: this.dioramaKey(p, 'proj'),
+        x: p.spr.x,
+        y: p.spr.y,
+        vx: p.vx,
+        vy: p.vy,
+        isEnemy: false,
+        kind: isMagic ? 'magic' : 'arrow',
+      });
+    }
+    for (const ep of this.enemyProjectiles) {
+      if (!ep.spr.active) continue;
+      projectiles.push({
+        id: this.dioramaKey(ep, 'eproj'),
+        x: ep.spr.x,
+        y: ep.spr.y,
+        vx: ep.vx,
+        vy: ep.vy,
+        isEnemy: true,
+        kind: 'enemy',
+      });
+    }
+
+    const state: DioramaFrameState = {
+      time,
+      dt: delta,
+      camX: this.cameraTarget ? this.cameraTarget.x : leader ? leader.x : 0,
+      camY: this.cameraTarget ? this.cameraTarget.y : leader ? leader.y : 0,
+      heroes,
+      enemies,
+      generators,
+      npcs,
+      chests: this.chests.map((c) => ({
+        id: this.dioramaKey(c, 'chest'),
+        x: c.x,
+        y: c.y,
+        opened: c.opened,
+        locked: c.locked,
+      })),
+      shrines: this.shrines.map((s) => ({
+        id: this.dioramaKey(s, 'shrine'),
+        x: s.x,
+        y: s.y,
+        used: s.used,
+      })),
+      lockedDoors: this.lockedDoors.map((d) => ({
+        id: this.dioramaKey(d, 'door'),
+        x: d.x,
+        y: d.y,
+        open: d.open,
+      })),
+      pickups: this.pickups
+        .filter((p) => p.sprite.active)
+        .map((p) => ({
+          id: this.dioramaKey(p, 'pick'),
+          x: p.sprite.x,
+          y: p.sprite.y,
+          kind: p.kind,
+        })),
+      portals: this.portals.map((p) => ({
+        id: this.dioramaKey(p, 'port'),
+        x: p.x,
+        y: p.y,
+        label: p.label,
+      })),
+      projectiles,
+      groundZones: this.groundZones.map((z) => ({
+        id: this.dioramaKey(z, 'zone'),
+        x: z.x,
+        y: z.y,
+        radius: z.radius,
+        color: 0x38bdf8,
+      })),
+    };
+
+    DioramaEngine.get().renderFrame(state);
   }
 
   private anyOverlayOpen(): boolean {
@@ -2954,6 +3185,7 @@ export class DungeonScene extends Phaser.Scene {
     const cam = this.cameras?.main;
     if (!cam) return;
     cam.setViewport(PLAY_AREA_X, 0, PLAY_AREA_WIDTH, GAME_HEIGHT);
+    DioramaEngine.get().syncViewport();
     this.centerSmallLevel();
     this.vignette?.setPosition(PLAY_AREA_WIDTH / 2, GAME_HEIGHT / 2).setDisplaySize(PLAY_AREA_WIDTH, GAME_HEIGHT);
     this.edgeGrade?.setPosition(PLAY_AREA_WIDTH / 2, GAME_HEIGHT / 2).setDisplaySize(PLAY_AREA_WIDTH, GAME_HEIGHT);

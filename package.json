@@ -1,7 +1,7 @@
 {
   "name": "strongbow",
   "version": "0.1.0",
-  "description": "StrongBow \u2014 a browser-based, top-down arcade dungeon crawler with stunning procedural pixel art and an epic procedural soundtrack.",
+  "description": "StrongBow — a browser-based, top-down arcade dungeon crawler with stunning procedural pixel art and an epic procedural soundtrack.",
   "type": "module",
   "scripts": {
     "dev": "concurrently -n vite,ai -c green,cyan \"vite\" \"tsx watch server/index.ts\"",
@@ -19,7 +19,9 @@
     "atlas": "esbuild tools/_artbundle.ts --bundle --format=cjs --platform=node --outfile=tools/_artbundle.cjs && node tools/render_atlas.cjs"
   },
   "dependencies": {
+    "@types/three": "^0.188.0",
     "phaser": "^4.2.0",
+    "three": "^0.188.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {

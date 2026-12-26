@@ -3,6 +3,7 @@ import { GAME_WIDTH, GAME_HEIGHT, CLASS_HUD_COLORS } from '../core/constants';
 import { C } from '../rendering/Palette';
 import { HEROES, ALL_CLASSES } from '../data/heroes';
 import { audio } from '../systems/AudioSystem';
+import { DioramaEngine } from '../rendering3d/DioramaEngine';
 import { MenuPad } from '../ui/MenuPad';
 import type { HeroClassId } from '../core/types';
 
@@ -44,8 +45,10 @@ export class CharacterSelectScene extends Phaser.Scene {
     audio.playMusic('menu');
 
     this.cameras.main.fadeIn(220, 0, 0, 0);
+    DioramaEngine.get().setMode('menu');
+    this.cameras.main.transparent = true;
     const g = this.add.graphics();
-    g.fillGradientStyle(0x10131f, 0x10131f, 0x03050c, 0x03050c, 1);
+    g.fillGradientStyle(0x0b172a, 0x0b172a, 0x050a14, 0x050a14, 0.72, 0.72, 0.85, 0.85);
     g.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
     // Arcade cabinet outer frame
     const frame = this.add.graphics().setDepth(50);

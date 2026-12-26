@@ -2,7 +2,11 @@ import './studioArcade.css';
 import { touchState, TOUCH_BUTTONS, type TouchButton, type TouchPref } from './touchState';
 
 type GameLike = {
-  scene: { isActive: (key: string) => boolean };
+  scene: {
+    isActive: (key: string) => boolean;
+    stop: (key: string) => void;
+    start: (key: string) => void;
+  };
 };
 
 const ARCADE_HREF = '../index.html';
@@ -118,8 +122,11 @@ export function mountStudioArcade(): void {
   const root = document.createElement('div');
   root.id = 'sa-kiosk';
   root.innerHTML = `
-    <button type="button" class="sa-btn" id="sa-arcade-btn" aria-label="Back to arcade">← ARCADE</button>
-    <button type="button" class="sa-btn" id="sa-controls-btn" aria-label="Controls and how to play">CONTROLS</button>
+    <nav class="sa-topbar" aria-label="StudioArcade navigation">
+      <button type="button" class="sa-btn sa-btn-arcade" id="sa-arcade-btn" aria-label="Back to arcade">← ARCADE</button>
+      <button type="button" class="sa-btn sa-btn-menu" id="sa-menu-btn" aria-label="Return to game menu">☰ MENU</button>
+      <button type="button" class="sa-btn sa-btn-controls" id="sa-controls-btn" aria-label="Controls and how to play">? CONTROLS</button>
+    </nav>
     <div id="sa-controls-overlay" role="dialog" aria-modal="true" aria-labelledby="sa-controls-title">
       <div class="sa-panel">
         <h2 id="sa-controls-title">How to Play</h2>
@@ -179,6 +186,7 @@ export function mountStudioArcade(): void {
   document.body.appendChild(root);
 
   const arcadeBtn = root.querySelector<HTMLButtonElement>('#sa-arcade-btn')!;
+  const menuBtn = root.querySelector<HTMLButtonElement>('#sa-menu-btn')!;
   const controlsBtn = root.querySelector<HTMLButtonElement>('#sa-controls-btn')!;
   const overlay = root.querySelector<HTMLElement>('#sa-controls-overlay')!;
   const closeBtn = root.querySelector<HTMLButtonElement>('#sa-controls-close')!;
@@ -187,6 +195,16 @@ export function mountStudioArcade(): void {
 
   arcadeBtn.addEventListener('click', () => {
     window.location.href = ARCADE_HREF;
+  });
+
+  menuBtn.addEventListener('click', () => {
+    const g = game();
+    if (!g) return;
+    setOverlay(false);
+    for (const k of ['DungeonScene', 'HudScene', 'LeftPanelScene', 'CharacterSelectScene', 'LevelSelectScene', 'ForgeScene']) {
+      if (g.scene.isActive(k)) g.scene.stop(k);
+    }
+    if (!g.scene.isActive('MenuScene')) g.scene.start('MenuScene');
   });
 
   const setOverlay = (open: boolean): void => {
