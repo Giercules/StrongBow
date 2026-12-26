@@ -27,64 +27,95 @@ function rng(seed: number): () => number {
 // ---- biome ground tiles (16x16, opaque, drawn onto the level bake) ----------
 
 export function drawGrassGround(ctx: Ctx, ox: number, oy: number, seed = 0): void {
-  // Soft meadow base with subtle tile-edge blend so large plains don't grid.
-  R(ctx, ox, oy, 16, 16, '#3a5a2c');
+  // Spatial low-frequency rolling meadow tone so adjacent tiles flow into sunlit
+  // and shaded patches with zero 16px grid seams.
+  const tx = ox / 16, ty = oy / 16;
+  const wave = Math.sin(tx * 0.34 + ty * 0.21) * 0.5 + Math.cos(tx * 0.19 - ty * 0.37) * 0.5;
+  const base = wave > 0.32 ? '#446d31' : wave < -0.32 ? '#2f5025' : '#3a5f2c';
+  R(ctx, ox, oy, 16, 16, base);
+
   const r = rng(seed + 11);
-  const shades = ['#456a32', '#33502a', '#4f7838', '#2e4a26', '#3f6430'];
-  for (let i = 0; i < 18; i++) {
-    const x = Math.floor(r() * 16), y = Math.floor(r() * 16);
-    PX(ctx, ox + x, oy + y, shades[Math.floor(r() * shades.length)]);
+  // Soft organic turf dapples (2x2 & 2x1 clusters read cleaner than 1px static)
+  const light = wave > 0.2 ? '#54823a' : '#4a7434';
+  const dark = wave < -0.2 ? '#26421e' : '#315226';
+  for (let i = 0; i < 6; i++) {
+    const x = Math.floor(r() * 14), y = Math.floor(r() * 14);
+    R(ctx, ox + x, oy + y, 2 + (r() < 0.4 ? 1 : 0), 2, r() < 0.5 ? light : dark);
   }
-  R(ctx, ox, oy, 16, 1, 'rgba(30,50,24,0.15)');
-  R(ctx, ox, oy + 15, 16, 1, 'rgba(20,36,16,0.12)');
-  for (let i = 0; i < 3; i++) {
-    const x = ox + 2 + Math.floor(r() * 12), y = oy + 6 + Math.floor(r() * 8);
-    R(ctx, x, y - 2, 1, 2, '#5f9a44');
+  for (let i = 0; i < 8; i++) {
+    const x = Math.floor(r() * 16), y = Math.floor(r() * 16);
+    PX(ctx, ox + x, oy + y, r() < 0.55 ? light : dark);
+  }
+  // Curved pixel-art grass blades with sunlit tips
+  const blades = 2 + (r() < 0.45 ? 1 : 0);
+  for (let i = 0; i < blades; i++) {
+    const bx = ox + 2 + Math.floor(r() * 12);
+    const by = oy + 5 + Math.floor(r() * 9);
+    const lean = r() < 0.5 ? -1 : 1;
+    PX(ctx, bx, by, '#27441e');
+    PX(ctx, bx, by - 1, '#4f8238');
+    PX(ctx, bx + lean, by - 2, wave > 0 ? '#76b44e' : '#639e42');
+  }
+  // Occasional subtle wildflower / clover accent (~16% of tiles)
+  const fl = r();
+  if (fl < 0.16) {
+    const fx = ox + 3 + Math.floor(r() * 10);
+    const fy = oy + 3 + Math.floor(r() * 10);
+    PX(ctx, fx, fy + 1, '#2d5222');
+    const col = fl < 0.06 ? '#f2d96b' : fl < 0.11 ? '#f4f1df' : '#9cc2f2';
+    PX(ctx, fx, fy, col);
+    if (r() < 0.5) PX(ctx, fx + 1, fy, col);
   }
 }
 
 export function drawSandGround(ctx: Ctx, ox: number, oy: number, seed = 0): void {
-  R(ctx, ox, oy, 16, 16, '#c9aa6a');
+  const tx = ox / 16, ty = oy / 16;
+  const wave = Math.sin(tx * 0.28 + ty * 0.35);
+  R(ctx, ox, oy, 16, 16, wave > 0.25 ? '#d2b474' : wave < -0.25 ? '#be9e60' : '#c9aa6a');
   const r = rng(seed + 23);
-  const shades = ['#d8bd80', '#bb9858', '#cdb070', '#a8854c'];
-  for (let i = 0; i < 14; i++) {
+  const shades = ['#dec488', '#b89454', '#d1b574', '#a88448'];
+  for (let i = 0; i < 12; i++) {
     const x = Math.floor(r() * 16), y = Math.floor(r() * 16);
     PX(ctx, ox + x, oy + y, shades[Math.floor(r() * shades.length)]);
   }
-  for (let y = 4; y < 16; y += 5) {
-    const off = Math.floor(r() * 3);
-    R(ctx, ox + off, oy + y, 11, 1, '#b59556');
+  for (let y = 3; y < 15; y += 6) {
+    const off = Math.floor(r() * 4);
+    R(ctx, ox + off, oy + y, 9, 1, 'rgba(255,244,210,0.28)');
+    R(ctx, ox + off + 1, oy + y + 1, 9, 1, 'rgba(120,88,40,0.22)');
   }
 }
 
 export function drawMudGround(ctx: Ctx, ox: number, oy: number, seed = 0): void {
-  R(ctx, ox, oy, 16, 16, '#3f3a2a');
+  const tx = ox / 16, ty = oy / 16;
+  const wave = Math.cos(tx * 0.3 + ty * 0.25);
+  R(ctx, ox, oy, 16, 16, wave > 0.2 ? '#453f2d' : '#3a3526');
   const r = rng(seed + 31);
-  const shades = ['#4a4430', '#332f22', '#514a33', '#2a2719'];
-  for (let i = 0; i < 16; i++) {
-    const x = Math.floor(r() * 16), y = Math.floor(r() * 16);
-    PX(ctx, ox + x, oy + y, shades[Math.floor(r() * shades.length)]);
+  const shades = ['#4e4733', '#312d20', '#544d37', '#272418'];
+  for (let i = 0; i < 14; i++) {
+    const x = Math.floor(r() * 15), y = Math.floor(r() * 15);
+    R(ctx, ox + x, oy + y, 2, 1, shades[Math.floor(r() * shades.length)]);
   }
-  for (let i = 0; i < 2; i++) {
-    const x = ox + 2 + Math.floor(r() * 9), y = oy + 2 + Math.floor(r() * 9);
-    R(ctx, x, y, 4, 2, '#3b4a36');
-    PX(ctx, x + 1, y, '#54684a');
+  if (r() < 0.55) {
+    const x = ox + 3 + Math.floor(r() * 7), y = oy + 4 + Math.floor(r() * 7);
+    ctx.fillStyle = '#2d3b2c';
+    ctx.beginPath(); ctx.ellipse(x + 2, y + 1, 3.5, 1.8, 0, 0, Math.PI * 2); ctx.fill();
+    PX(ctx, x + 1, y, '#647c5e');
   }
 }
 
 export function drawRockGround(ctx: Ctx, ox: number, oy: number, seed = 0): void {
-  R(ctx, ox, oy, 16, 16, '#5b5852');
+  const tx = ox / 16, ty = oy / 16;
+  const wave = Math.sin(tx * 0.35 - ty * 0.25);
+  R(ctx, ox, oy, 16, 16, wave > 0.2 ? '#615d56' : '#53504a');
   const r = rng(seed + 47);
-  const shades = ['#6a665e', '#4c4943', '#736f66', '#403d38'];
-  for (let i = 0; i < 18; i++) {
-    const x = Math.floor(r() * 16), y = Math.floor(r() * 16);
-    PX(ctx, ox + x, oy + y, shades[Math.floor(r() * shades.length)]);
+  const shades = ['#6e6a62', '#47443f', '#78736a', '#3d3a35'];
+  for (let i = 0; i < 14; i++) {
+    const x = Math.floor(r() * 15), y = Math.floor(r() * 15);
+    R(ctx, ox + x, oy + y, 2, 1, shades[Math.floor(r() * shades.length)]);
   }
-  // a few cracks / gravel chips
-  for (let i = 0; i < 3; i++) {
-    const x = ox + Math.floor(r() * 14), y = oy + Math.floor(r() * 14);
-    R(ctx, x, y, 2, 1, '#383530');
-  }
+  const cx = ox + 2 + Math.floor(r() * 8), cy = oy + 3 + Math.floor(r() * 9);
+  R(ctx, cx, cy, 4, 1, '#36332e');
+  R(ctx, cx, cy + 1, 3, 1, 'rgba(220,216,208,0.16)');
 }
 
 // ---- biome decor / props (transparent bg) -----------------------------------

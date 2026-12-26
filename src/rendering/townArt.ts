@@ -38,69 +38,94 @@ export function drawGrassTuft(ctx: Ctx, ox: number, oy: number): void {
 }
 
 export function drawRoad(ctx: Ctx, ox: number, oy: number, seed = 0): void {
-  // Packed cobbles with soft mortar so multi-tile streets read as one continuous
-  // pavement instead of hard 32px grid seams. Warm dirt undertone peeks through.
-  R(ctx, ox, oy, 32, 32, '#5a4a36');
-  const stones = ['#7a6a4e', '#6f5e46', '#857258', '#5c4c38', '#8a7858', '#6a5a42'];
+  // Warm earthen mortar bed with beveled running-bond cobblestones (no grid seams).
+  R(ctx, ox, oy, 32, 32, '#4a3d2d');
+  const stones = ['#86765c', '#7a6b53', '#907f64', '#6e5f49', '#8c7a5f', '#76664e'];
   let s = (seed + 17) * 2654435761;
   const rnd = (): number => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
   for (let gy = 0; gy < 8; gy++) {
+    const rowOff = (gy % 2) * 2;
     for (let gx = 0; gx < 8; gx++) {
-      const jitter = Math.floor(rnd() * 2);
-      const px = ox + gx * 4 + (gy % 2);
+      const px = ox + ((gx * 4 + rowOff) % 32);
       const py = oy + gy * 4;
-      R(ctx, px, py, 4 - jitter, 4 - (jitter ? 1 : 0), stones[Math.floor(rnd() * stones.length)]);
-      // mortar shadow under each cobble lip
-      R(ctx, px, py + 3, 3, 1, 'rgba(40,30,18,0.35)');
+      const cw = Math.min(3, ox + 32 - px);
+      const col = stones[Math.floor(rnd() * stones.length)];
+      R(ctx, px, py, cw, 3, col);
+      R(ctx, px, py, cw, 1, 'rgba(255,244,218,0.18)');
+      R(ctx, px, py + 2, cw, 1, 'rgba(24,16,8,0.28)');
+      if (rnd() < 0.08) PX(ctx, px, py + 3, '#4c6835');
     }
   }
-  // faint edge wear so road bands look worn, not stamped
-  R(ctx, ox, oy, 32, 1, 'rgba(30,22,12,0.18)');
-  R(ctx, ox, oy + 31, 32, 1, 'rgba(30,22,12,0.22)');
 }
 
 export function drawTownTree(ctx: Ctx, ox: number, oy: number): void {
-  // Layered canopy with a trunk that has bark light/shade, plus ground shadow.
-  R(ctx, ox + 10, oy + 28, 12, 3, 'rgba(20,24,12,0.3)');
-  R(ctx, ox + 14, oy + 16, 5, 14, '#3a2818');
-  R(ctx, ox + 14, oy + 16, 2, 14, '#5e442a');
-  R(ctx, ox + 17, oy + 18, 1, 10, '#2a1c10');
-  // canopy masses (dark back, mid, sunlit front)
-  R(ctx, ox + 5, oy + 6, 22, 14, '#24481c');
-  R(ctx, ox + 7, oy + 3, 18, 14, '#37662a');
-  R(ctx, ox + 9, oy + 2, 14, 10, '#4d8a38');
-  R(ctx, ox + 11, oy + 3, 8, 6, '#6ab04a');
-  R(ctx, ox + 6, oy + 8, 5, 8, '#2f5a26'); // left shade lobe
-  R(ctx, ox + 20, oy + 7, 5, 9, '#2a4a1e'); // right shade lobe
-  PX(ctx, ox + 13, oy + 5, '#8fd060');
-  PX(ctx, ox + 17, oy + 7, '#8fd060');
-  PX(ctx, ox + 12, oy + 12, '#1e3a16');
-  PX(ctx, ox + 21, oy + 11, '#1e3a16');
+  ctx.fillStyle = 'rgba(12,18,8,0.34)';
+  ctx.beginPath(); ctx.ellipse(ox + 16, oy + 28.5, 9.5, 3, 0, 0, Math.PI * 2); ctx.fill();
+  R(ctx, ox + 13, oy + 17, 6, 12, '#3d2817');
+  R(ctx, ox + 14, oy + 17, 2, 12, '#624327');
+  R(ctx, ox + 12, oy + 27, 2, 2, '#4c321c');
+  R(ctx, ox + 18, oy + 27, 2, 2, '#2d1c0f');
+  R(ctx, ox + 17, oy + 18, 2, 10, '#2a1a0e');
+  const lobe = (cx: number, cy: number, rx: number, ry: number, col: string) => {
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.ellipse(ox + cx, oy + cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+  };
+  lobe(16, 14, 12.5, 8.5, '#1d3c18');
+  lobe(9, 14, 6.5, 6, '#23471d');
+  lobe(23, 14, 6.5, 6, '#1a3615');
+  lobe(16, 11.5, 11, 7.5, '#2f5e24');
+  lobe(11, 10.5, 6.5, 5.5, '#3d762e');
+  lobe(21, 11.5, 6, 5, '#2a5420');
+  lobe(15, 8.5, 8, 5.5, '#4f9139');
+  lobe(13, 6.8, 5.5, 3.8, '#6eb449');
+  lobe(12, 5.8, 3, 2, '#92d660');
+  for (const [x, y, c] of [
+    [9, 8, '#78be50'], [15, 5, '#a4e26e'], [19, 8, '#64a842'], [22, 12, '#3d742c'],
+    [7, 13, '#3b722b'], [13, 14, '#1b3615'], [19, 15, '#173012'], [11, 17, '#162c11'],
+  ] as [number, number, string][]) {
+    R(ctx, ox + x, oy + y, 2, 1, c);
+  }
 }
 
 export function drawTownBush(ctx: Ctx, ox: number, oy: number): void {
-  R(ctx, ox + 8, oy + 26, 16, 3, 'rgba(20,24,12,0.25)');
-  R(ctx, ox + 5, oy + 16, 22, 11, '#24481c');
-  R(ctx, ox + 7, oy + 13, 18, 12, '#37662a');
-  R(ctx, ox + 9, oy + 12, 12, 8, '#4d8a38');
-  R(ctx, ox + 11, oy + 13, 6, 4, '#6ab04a');
-  R(ctx, ox + 6, oy + 17, 4, 8, '#2f5a26');
-  PX(ctx, ox + 12, oy + 15, '#8fd060');
-  PX(ctx, ox + 18, oy + 17, '#8fd060');
-  // berries
-  R(ctx, ox + 14, oy + 20, 2, 2, '#d2452f');
-  R(ctx, ox + 10, oy + 22, 2, 2, '#c03828');
-  R(ctx, ox + 19, oy + 21, 2, 2, '#d2452f');
+  ctx.fillStyle = 'rgba(12,18,8,0.28)';
+  ctx.beginPath(); ctx.ellipse(ox + 16, oy + 26.5, 10, 2.8, 0, 0, Math.PI * 2); ctx.fill();
+  const lobe = (cx: number, cy: number, rx: number, ry: number, col: string) => {
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.ellipse(ox + cx, oy + cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+  };
+  lobe(16, 21, 11, 6.5, '#1d3c18');
+  lobe(10, 20, 6, 5, '#2c5823');
+  lobe(21, 20.5, 6, 5, '#23491c');
+  lobe(15, 18, 8.5, 5.2, '#417c30');
+  lobe(13.5, 16, 5, 3.2, '#68ae46');
+  R(ctx, ox + 12, oy + 14, 3, 1, '#92d660');
+  R(ctx, ox + 18, oy + 17, 2, 1, '#68ae46');
+  for (const [bx, by] of [[10, 20], [15, 19], [20, 21], [13, 23]] as [number, number][]) {
+    R(ctx, ox + bx, oy + by, 2, 2, '#cf3a2a');
+    PX(ctx, ox + bx, oy + by, '#ff8672');
+  }
 }
 
 export function drawBridgePlank(ctx: Ctx, ox: number, oy: number): void {
-  R(ctx, ox, oy, 32, 32, '#6e4a24');
+  const tones = ['#734e28', '#6a4622', '#7c552c', '#63411e', '#76502a', '#6d4924', '#79532b', '#664320'];
   for (let i = 0; i < 8; i++) {
-    R(ctx, ox, oy + i * 4, 32, 1, '#3a2410');
-    R(ctx, ox + 1, oy + i * 4 + 1, 30, 1, '#82592c');
+    const py = oy + i * 4;
+    R(ctx, ox, py, 32, 4, tones[i]);
+    R(ctx, ox, py, 32, 1, '#33200e');
+    R(ctx, ox + 3, py + 1, 26, 1, 'rgba(255,226,178,0.16)');
+    R(ctx, ox + 6 + (i * 5) % 14, py + 2, 5, 1, 'rgba(40,22,8,0.22)');
+    PX(ctx, ox + 4, py + 2, '#2a221c');
+    PX(ctx, ox + 27, py + 2, '#2a221c');
   }
-  R(ctx, ox, oy, 2, 32, '#4a3018');
-  R(ctx, ox + 30, oy, 2, 32, '#4a3018');
+  R(ctx, ox, oy, 3, 32, '#4a3016');
+  R(ctx, ox + 1, oy, 1, 32, '#8b6134');
+  R(ctx, ox + 29, oy, 3, 32, '#4a3016');
+  R(ctx, ox + 30, oy, 1, 32, '#8b6134');
+  for (const py of [2, 18]) {
+    R(ctx, ox, oy + py, 3, 3, '#6a4622'); PX(ctx, ox + 1, oy + py, '#b88950');
+    R(ctx, ox + 29, oy + py, 3, 3, '#6a4622'); PX(ctx, ox + 30, oy + py, '#b88950');
+  }
 }
 
 export function drawChain(ctx: Ctx, ox: number, oy: number): void {
@@ -189,22 +214,26 @@ function pitchedRoof(ctx: Ctx, ox: number, oy: number, base: string, hi: string,
 
 // Thatch: thick bundled straw in overlapping shaggy layers.
 function thatchRoof(ctx: Ctx, ox: number, oy: number, part: RoofPart): void {
-  const s0 = '#a3822f', s1 = '#c39a3f', s2 = '#7a5e22', s3 = '#e0c063';
+  const s0 = '#8f7030', s1 = '#aa873d', s2 = '#654c1d', s3 = '#cba958';
   ctx.clearRect(ox, oy, 32, 32);
   R(ctx, ox, oy, 32, 32, s1);
-  for (let x = 0; x < 32; x += 2) R(ctx, ox + x, oy, 1, 32, (x % 6 === 0) ? s2 : (x % 4 === 0 ? s3 : s0));
+  for (let x = 0; x < 32; x += 2) {
+    const col = x % 6 === 0 ? s2 : x % 4 === 0 ? s0 : s1;
+    R(ctx, ox + x, oy, 1, 32, col);
+    if (x % 8 === 2) R(ctx, ox + x + 1, oy + ((x * 3) % 8), 1, 10, s3);
+  }
   let startY = 2;
   if (part === 'ridge') {
     R(ctx, ox, oy, 32, 10, s2);
-    R(ctx, ox, oy + 8, 32, 3, '#5a3c18');
-    R(ctx, ox, oy + 8, 32, 1, s3); // bound ridge withy
+    R(ctx, ox, oy + 8, 32, 3, '#4e3315');
+    R(ctx, ox, oy + 8, 32, 1, s3);
     startY = 12;
   }
-  if (part === 'mid') R(ctx, ox, oy + 20, 32, 12, 'rgba(0,0,0,0.06)');
-  if (part === 'eave') R(ctx, ox, oy, 32, 20, 'rgba(0,0,0,0.10)');
+  if (part === 'mid') R(ctx, ox, oy + 18, 32, 14, 'rgba(0,0,0,0.08)');
+  if (part === 'eave') R(ctx, ox, oy, 32, 20, 'rgba(0,0,0,0.12)');
   for (let ry = startY; ry < (part === 'eave' ? 22 : 32); ry += 6) {
-    R(ctx, ox, oy + ry, 32, 2, 'rgba(40,26,10,0.45)');
-    R(ctx, ox, oy + ry + 2, 32, 1, s3);
+    R(ctx, ox, oy + ry, 32, 2, 'rgba(38,24,10,0.42)');
+    R(ctx, ox, oy + ry + 2, 32, 1, 'rgba(224,196,118,0.45)');
   }
   R(ctx, ox, oy, 2, 32, s3);
   R(ctx, ox + 30, oy, 2, 32, s2);
@@ -214,7 +243,7 @@ function thatchRoof(ctx: Ctx, ox: number, oy: number, part: RoofPart): void {
       R(ctx, ox + x, oy + 27 - h, 3, h, s0);
       R(ctx, ox + x, oy + 27 - h, 3, 1, s3);
     }
-    R(ctx, ox, oy + 28, 32, 4, 'rgba(16,10,6,0.55)');
+    R(ctx, ox, oy + 28, 32, 4, 'rgba(14,8,4,0.6)');
   }
 }
 
@@ -366,32 +395,40 @@ export function drawHouseBase(ctx: Ctx, ox: number, oy: number): void {
   R(ctx, ox, oy + 30, 32, 2, '#4a443c'); // ground contact shadow
 }
 export function drawHouseWindow(ctx: Ctx, ox: number, oy: number): void {
-  // Modest leaded casement centered in a plaster bay — not a full-tile glass wall.
   drawHouseWall(ctx, ox, oy);
-  const fr = '#3a2712', wood = '#6e4a24', woodHi = '#8a6132';
-  // shutter boards (closed look on sides) + frame
-  R(ctx, ox + 5, oy + 6, 4, 16, wood);
-  R(ctx, ox + 23, oy + 6, 4, 16, wood);
-  R(ctx, ox + 5, oy + 6, 1, 16, woodHi);
-  R(ctx, ox + 23, oy + 6, 1, 16, woodHi);
-  // frame + mullions
-  R(ctx, ox + 8, oy + 5, 16, 18, fr);
-  const g = ctx.createLinearGradient(0, oy + 7, 0, oy + 20);
-  g.addColorStop(0, '#4a6a88');
-  g.addColorStop(0.55, '#6a90b0');
-  g.addColorStop(1, '#c4a06a'); // warm interior glow at bottom
+  const fr = '#33210e', wood = '#684420', woodHi = '#966838';
+  const halo = ctx.createRadialGradient(ox + 16, oy + 14, 2, ox + 16, oy + 14, 14);
+  halo.addColorStop(0, 'rgba(255,196,92,0.28)');
+  halo.addColorStop(1, 'rgba(255,160,50,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(ox + 2, oy + 2, 28, 24);
+  R(ctx, ox + 4, oy + 6, 4, 16, wood);
+  R(ctx, ox + 24, oy + 6, 4, 16, wood);
+  R(ctx, ox + 4, oy + 6, 1, 16, woodHi);
+  R(ctx, ox + 24, oy + 6, 1, 16, woodHi);
+  for (const sy of [9, 13, 17]) {
+    R(ctx, ox + 5, oy + sy, 2, 1, fr);
+    R(ctx, ox + 25, oy + sy, 2, 1, fr);
+  }
+  R(ctx, ox + 8, oy + 5, 16, 17, fr);
+  const g = ctx.createRadialGradient(ox + 16, oy + 14, 1, ox + 16, oy + 13, 10);
+  g.addColorStop(0, '#fff2bd');
+  g.addColorStop(0.45, '#ffbe55');
+  g.addColorStop(0.85, '#c96f24');
+  g.addColorStop(1, '#7a3c14');
   ctx.fillStyle = g;
-  ctx.fillRect(ox + 9, oy + 6, 14, 15);
-  R(ctx, ox + 9, oy + 6, 7, 6, 'rgba(180,210,230,0.35)'); // sky reflection
-  R(ctx, ox + 15, oy + 6, 2, 15, fr); // mullion
-  R(ctx, ox + 9, oy + 12, 14, 2, fr); // transom
-  R(ctx, ox + 8, oy + 20, 16, 2, woodHi); // sill
-  R(ctx, ox + 8, oy + 21, 16, 1, '#5a3a1c');
-  // flower box under the sill
-  R(ctx, ox + 10, oy + 22, 12, 4, '#5a3a1c');
-  PX(ctx, ox + 12, oy + 23, '#c8506a');
-  PX(ctx, ox + 15, oy + 22, '#e0b24e');
-  PX(ctx, ox + 18, oy + 23, '#6aa050');
+  ctx.fillRect(ox + 9, oy + 6, 14, 14);
+  R(ctx, ox + 10, oy + 7, 3, 2, 'rgba(255,255,245,0.45)');
+  R(ctx, ox + 15, oy + 6, 2, 14, fr);
+  R(ctx, ox + 9, oy + 12, 14, 2, fr);
+  R(ctx, ox + 7, oy + 20, 18, 2, woodHi);
+  R(ctx, ox + 7, oy + 21, 18, 1, '#4a2e14');
+  R(ctx, ox + 9, oy + 22, 14, 4, '#4f3318');
+  R(ctx, ox + 10, oy + 21, 12, 2, '#3d742c');
+  PX(ctx, ox + 11, oy + 21, '#e85a70');
+  PX(ctx, ox + 14, oy + 20, '#ffd45a');
+  PX(ctx, ox + 17, oy + 21, '#f490b0');
+  PX(ctx, ox + 20, oy + 21, '#ffd45a');
 }
 
 // ---- tavern / interior furniture (32x32 decor) -----------------------------

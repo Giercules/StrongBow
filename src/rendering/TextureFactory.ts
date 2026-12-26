@@ -380,6 +380,10 @@ export class TextureFactory {
     img('fx-glow-green', 16, 16, (c) => art.drawGlowDot(c, 'rgba(120,240,120,0.9)'));
     // neutral white glow — tints cleanly to any colour for themed ambient motes
     img('fx-glow-white', 16, 16, (c) => art.drawGlowDot(c, 'rgba(255,255,255,0.95)'));
+    img('fx-glow-warm-hd', 128, 128, (c) => art.drawGlowDotHD(c, 128, 'rgba(255,176,68,0.88)'));
+    img('fx-glow-magic-hd', 128, 128, (c) => art.drawGlowDotHD(c, 128, 'rgba(154,96,255,0.88)'));
+    img('fx-glow-green-hd', 128, 128, (c) => art.drawGlowDotHD(c, 128, 'rgba(116,238,136,0.88)'));
+    img('fx-glow-white-hd', 128, 128, (c) => art.drawGlowDotHD(c, 128, 'rgba(255,255,255,0.92)'));
     img('fx-arrow', 14, 6, art.drawArrow, true);
     img('fx-bolt', 10, 10, art.drawBolt);
     img('fx-light', 128, 128, (c) => art.drawRadialLight(c, 128, 128));

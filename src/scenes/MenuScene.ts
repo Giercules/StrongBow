@@ -36,13 +36,23 @@ export class MenuScene extends Phaser.Scene {
       this.add.image(x, y, 'floor-' + (i % 4)).setScale(2 + (y - 410) / 130).setAlpha(0.1).setDepth(1);
     }
 
-    // ---- great arcane rift behind the title ----
-    this.add.image(cx, 132, 'fx-glow-magic').setScale(13).setAlpha(0.3).setBlendMode(add).setDepth(2);
-    const rift = this.add.sprite(cx, 132, 'portal-sheet').setScale(5).setAlpha(0.7).setDepth(2).setTint(0xb98cff);
+    /* menu-hd-atmosphere */
+    // ---- subtle vaulted dungeon arch framing behind the title ----
+    const arch = this.add.graphics().setDepth(1.5);
+    arch.lineStyle(18, 0x0b0e1c, 0.85);
+    arch.strokeCircle(cx, 250, 290);
+    arch.lineStyle(2, 0x3b3256, 0.45);
+    arch.strokeCircle(cx, 250, 281);
+    arch.lineStyle(1, 0xd8b25c, 0.2);
+    arch.strokeCircle(cx, 250, 299);
+
+    // ---- great arcane rift behind the title (smooth 128x128 HD bloom) ----
+    this.add.image(cx, 132, 'fx-glow-magic-hd').setScale(2.1).setAlpha(0.36).setBlendMode(add).setDepth(2);
+    const rift = this.add.sprite(cx, 132, 'portal-sheet').setScale(4.6).setAlpha(0.72).setDepth(2).setTint(0xc39bff);
     rift.play('portal');
     this.tweens.add({ targets: rift, angle: 360, duration: 16000, repeat: -1 });
-    const riftGlow = this.add.image(cx, 132, 'fx-glow-magic').setScale(7).setAlpha(0.4).setBlendMode(add).setDepth(2);
-    this.tweens.add({ targets: riftGlow, alpha: { from: 0.24, to: 0.5 }, scale: { from: 6.2, to: 7.8 }, duration: 2400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const riftGlow = this.add.image(cx, 132, 'fx-glow-magic-hd').setScale(1.15).setAlpha(0.45).setBlendMode(add).setDepth(2);
+    this.tweens.add({ targets: riftGlow, alpha: { from: 0.28, to: 0.54 }, scale: { from: 1.0, to: 1.28 }, duration: 2400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
     // ---- looming Undermaw silhouette ----
     const boss = this.add.sprite(cx, 352, 'monster-hollow_king-sheet').setScale(2.6).setAlpha(0.72).setTint(0x120c1e).setDepth(3);
@@ -53,13 +63,24 @@ export class MenuScene extends Phaser.Scene {
       lifespan: 2600, scale: { start: 0.4, end: 0 }, alpha: { start: 0.5, end: 0 }, frequency: 360, tint: 0xff4a3a, blendMode: 'ADD',
     }).setDepth(3);
 
-    // ---- ledge, pillars + great torches ----
-    this.add.rectangle(cx, 472, GAME_WIDTH, 130, 0x0a0812, 0.5).setDepth(3);
-    [150, GAME_WIDTH - 150].forEach((x) => this.add.image(x, 372, 'pillar').setScale(2.5).setAlpha(0.85).setDepth(4));
-    [108, GAME_WIDTH - 108].forEach((x) => {
-      const t = this.add.sprite(x, 150, 'torch-sheet').setScale(5).play('torch').setDepth(7).setTint(0xffb060);
-      this.add.image(x, 150, 'fx-glow-warm').setScale(10).setAlpha(0.42).setBlendMode(add).setDepth(6);
-      this.tweens.add({ targets: t, scaleY: { from: 5, to: 5.5 }, duration: 220, yoyo: true, repeat: -1 });
+    /* menu-hd-torches-dais */
+    // ---- sculpted stone dais ledge, pillars + smooth HD torchlight ----
+    const dais = this.add.graphics().setDepth(3);
+    dais.fillGradientStyle(0x161424, 0x161424, 0x07060d, 0x07060d, 0.92);
+    dais.fillRect(0, 444, GAME_WIDTH, 96);
+    dais.fillStyle(0x3a324c, 0.7);
+    dais.fillRect(0, 444, GAME_WIDTH, 3);
+    dais.fillStyle(0xd8b25c, 0.35);
+    dais.fillRect(0, 444, GAME_WIDTH, 1);
+    dais.fillStyle(0x000000, 0.55);
+    dais.fillRect(0, 447, GAME_WIDTH, 5);
+
+    [146, GAME_WIDTH - 146].forEach((x) => this.add.image(x, 376, 'pillar').setScale(2.6).setAlpha(0.9).setDepth(4));
+    [106, GAME_WIDTH - 106].forEach((x) => {
+      const t = this.add.sprite(x, 150, 'torch-sheet').setScale(4.6).play('torch').setDepth(7).setTint(0xffb868);
+      const tg = this.add.image(x, 146, 'fx-glow-warm-hd').setScale(1.65).setAlpha(0.5).setBlendMode(add).setDepth(6);
+      this.tweens.add({ targets: tg, alpha: { from: 0.38, to: 0.58 }, scale: { from: 1.52, to: 1.76 }, duration: 380 + (x % 90), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: t, scaleY: { from: 4.6, to: 5.0 }, duration: 220, yoyo: true, repeat: -1 });
     });
 
     // ---- atmosphere: embers + arcane motes ----
@@ -100,7 +121,7 @@ export class MenuScene extends Phaser.Scene {
 
     const frame = this.add.graphics().setDepth(9.3);
     frame.lineStyle(4, 0x2a1c0a, 1); frame.strokeRect(10, 10, GAME_WIDTH - 20, GAME_HEIGHT - 20);
-    frame.lineStyle(2.5, 0xffd24a, 0.95); frame.strokeRect(15, 15, GAME_WIDTH - 30, GAME_HEIGHT - 30);
+    frame.lineStyle(2, 0xd8b25c, 0.95); frame.strokeRect(15, 15, GAME_WIDTH - 30, GAME_HEIGHT - 30);
     frame.lineStyle(1, 0x8a6418, 0.9); frame.strokeRect(19, 19, GAME_WIDTH - 38, GAME_HEIGHT - 38);
     frame.lineStyle(1, 0xffe9a0, 0.4); frame.strokeRect(17, 17, GAME_WIDTH - 34, GAME_HEIGHT - 34);
     const bracket = (px: number, py: number, dx: number, dy: number): void => {

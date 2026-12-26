@@ -127,43 +127,76 @@ export function rng(seed: number): () => number {
 // ============================================================================
 export function drawFloor(ctx: Ctx, ox: number, oy: number, seed: number, fp: FloorColors = DEFAULT_FLOOR, theme: ThemeId = 'crypt'): void {
   const r = rng(seed);
-  R(ctx, ox, oy, 16, 16, fp.f1);
-  // Dither density. Kept deliberately low: the floor is the LARGEST surface on
-  // screen, so every extra percent of noise costs sprite readability directly.
-  // The old values (0.30–0.50) made stone that competed with the monsters on it.
-  const dens =
-    theme === 'molten' ? 0.30
-    : theme === 'frost' ? 0.24
-    : theme === 'toxic' ? 0.28
-    : theme === 'clockwork' ? 0.20
-    : theme === 'arena' ? 0.20
-    : theme === 'bog' ? 0.30
-    : theme === 'storm' ? 0.24
-    : theme === 'shadow' ? 0.22
-    : theme === 'sanctum' ? 0.18
-    : theme === 'town' ? 0.26
-    : 0.26;
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 16; x++) {
-      const n = r();
-      // Weighted toward the two tones nearest the base so the grain reads as
-      // texture rather than static; `hi` is a rare glint, not a fill.
-      if (n < dens * 0.42) PX(ctx, ox + x, oy + y, fp.f0);
-      else if (n < dens * 0.82) PX(ctx, ox + x, oy + y, fp.f2);
-      else if (n < dens * 0.96) PX(ctx, ox + x, oy + y, fp.f3);
-      else if (n < dens) PX(ctx, ox + x, oy + y, fp.hi);
+  /* town-organic-meadow */
+  if (theme === 'town') {
+    const tx = ox / 16, ty = oy / 16;
+    const wave = Math.sin(tx * 0.34 + ty * 0.21) * 0.5 + Math.cos(tx * 0.19 - ty * 0.37) * 0.5;
+    R(ctx, ox, oy, 16, 16, wave > 0.3 ? fp.f2 : wave < -0.3 ? fp.f0 : fp.f1);
+    for (let i = 0; i < 6; i++) {
+      const x = Math.floor(r() * 14), y = Math.floor(r() * 14);
+      R(ctx, ox + x, oy + y, 2, 2, r() < 0.5 ? fp.f2 : fp.f0);
     }
+    for (let i = 0; i < 2; i++) {
+      const bx = ox + 2 + Math.floor(r() * 12), by = oy + 5 + Math.floor(r() * 9);
+      PX(ctx, bx, by, fp.f0);
+      PX(ctx, bx, by - 1, fp.f3);
+      PX(ctx, bx + (r() < 0.5 ? -1 : 1), by - 2, fp.hi);
+    }
+    const fl = r();
+    if (fl < 0.14) {
+      const fx = ox + 3 + Math.floor(r() * 10), fy = oy + 3 + Math.floor(r() * 10);
+      PX(ctx, fx, fy + 1, fp.f0);
+      PX(ctx, fx, fy, fl < 0.05 ? '#f2d96b' : fl < 0.10 ? '#f4f1df' : '#9cc2f2');
+    }
+    return;
   }
-  // Flagstone seams — stronger on stone themes
-  const seamA = theme === 'clockwork' || theme === 'arena' || theme === 'sanctum' ? 0.7 : 0.5;
+  // Subtle spatial stone variation so wide halls read as hand-laid slabs, not tiled noise
+  const tx = ox / 16, ty = oy / 16;
+  const wave = Math.sin(tx * 0.42 + ty * 0.31) * 0.5 + Math.cos(tx * 0.27 - ty * 0.45) * 0.5;
+  const baseCol = wave > 0.3 ? fp.f2 : wave < -0.35 ? fp.f0 : fp.f1;
+  R(ctx, ox, oy, 16, 16, baseCol);
+
+  // Hand-laid running-bond flagstone slabs (2 staggered courses per 16x16 tile)
+  const rowSplit = 8;
+  const j1 = 6 + (Math.abs(Math.floor(tx * 3 + ty * 5)) % 5);
+  const j2 = 2 + (Math.abs(Math.floor(tx * 7 + ty * 3)) % 5);
+  const slabCols = [fp.f1, fp.f2, fp.f1, fp.f3];
+  const sA = slabCols[Math.floor(r() * slabCols.length)];
+  const sB = slabCols[Math.floor(r() * slabCols.length)];
+  const sC = slabCols[Math.floor(r() * slabCols.length)];
+  const sD = slabCols[Math.floor(r() * slabCols.length)];
+  R(ctx, ox + 1, oy + 1, j1 - 1, rowSplit - 1, sA);
+  R(ctx, ox + j1 + 1, oy + 1, 15 - j1, rowSplit - 1, sB);
+  R(ctx, ox + 1, oy + rowSplit + 1, j2 - 1, 15 - rowSplit, sC);
+  R(ctx, ox + j2 + 1, oy + rowSplit + 1, 15 - j2, 15 - rowSplit, sD);
+
+  // Crisp top-left stone bevel highlights so torchlight catches slab edges
+  ctx.fillStyle = fp.hi;
+  ctx.globalAlpha = 0.22;
+  ctx.fillRect(ox + 1, oy + 1, j1 - 2, 1);
+  ctx.fillRect(ox + j1 + 1, oy + 1, Math.max(0, 14 - j1), 1);
+  ctx.fillRect(ox + 1, oy + rowSplit + 1, Math.max(0, j2 - 2), 1);
+  ctx.fillRect(ox + j2 + 1, oy + rowSplit + 1, Math.max(0, 14 - j2), 1);
+  ctx.globalAlpha = 1;
+
+  // Deep recessed mortar grooves between slabs
+  const seamA = theme === 'clockwork' || theme === 'arena' || theme === 'sanctum' ? 0.72 : 0.52;
   ctx.globalAlpha = seamA;
   R(ctx, ox, oy, 16, 1, fp.f0);
-  R(ctx, ox, oy, 1, 16, fp.f0);
-  if (theme === 'clockwork' || theme === 'sanctum' || theme === 'arena') {
-    R(ctx, ox + 8, oy, 1, 16, fp.f0);
-    R(ctx, ox, oy + 8, 16, 1, fp.f0);
-  }
+  R(ctx, ox, oy + rowSplit, 16, 1, fp.f0);
+  R(ctx, ox + j1, oy, 1, rowSplit, fp.f0);
+  R(ctx, ox + j2, oy + rowSplit, 1, 16 - rowSplit, fp.f0);
   ctx.globalAlpha = 1;
+
+  // Subtle mineral speckle (low density so sprites always pop)
+  const dens = 0.16;
+  for (let i = 0; i < 18; i++) {
+    const n = r();
+    if (n > dens) continue;
+    const x = 1 + Math.floor(r() * 14);
+    const y = 1 + Math.floor(r() * 14);
+    PX(ctx, ox + x, oy + y, n < dens * 0.55 ? fp.f0 : fp.f3);
+  }
 
   // Shared crack / gravel base deco, then theme overlays
   const deco = r();
@@ -647,18 +680,29 @@ export function drawDoor(ctx: Ctx, ox: number, oy: number, locked: boolean): voi
 }
 
 export function drawWater(ctx: Ctx, ox: number, frame: number): void {
-  R(ctx, ox, 0, 16, 16, C.waterDark);
-  const r = rng(11);
-  for (let y = 0; y < 16; y++)
-    for (let x = 0; x < 16; x++) if (r() < 0.18) PX(ctx, ox + x, y, C.waterMid);
-  for (let i = 0; i < 3; i++) {
-    const y = (i * 5 + frame * 2) % 16;
-    ctx.globalAlpha = 0.8;
-    R(ctx, ox + 1, y, 6, 1, C.waterHi);
-    R(ctx, ox + 9, (y + 8) % 16, 5, 1, C.waterHi);
-    ctx.globalAlpha = 1;
+  const g = ctx.createLinearGradient(0, 0, 0, 16);
+  g.addColorStop(0, '#0d3659');
+  g.addColorStop(0.5, '#124a74');
+  g.addColorStop(1, '#0b2f4f');
+  ctx.fillStyle = g;
+  ctx.fillRect(ox, 0, 16, 16);
+
+  const phase = frame * 4;
+  for (let row = 0; row < 4; row++) {
+    const y = (row * 4 + (frame % 2)) % 16;
+    const x0 = (row * 5 + phase) % 16;
+    ctx.fillStyle = 'rgba(26,108,156,0.55)';
+    ctx.fillRect(ox + x0, y, Math.min(7, 16 - x0), 2);
+    if (x0 + 7 > 16) ctx.fillRect(ox, y, x0 + 7 - 16, 2);
+    const hx = (x0 + 1) % 16;
+    ctx.fillStyle = 'rgba(104,198,242,0.52)';
+    ctx.fillRect(ox + hx, y, Math.min(4, 16 - hx), 1);
+    if (hx + 4 > 16) ctx.fillRect(ox, y, hx + 4 - 16, 1);
   }
-  PX(ctx, ox + ((frame * 3 + 2) % 14) + 1, (frame * 2 + 3) % 14, C.waterFoam);
+  const sx = (frame * 4 + 3) % 14;
+  const sy = (frame * 3 + 5) % 13;
+  PX(ctx, ox + sx, sy, 'rgba(214,244,255,0.85)');
+  PX(ctx, ox + ((sx + 8) % 14), (sy + 7) % 14, 'rgba(176,232,255,0.65)');
 }
 
 export function drawLava(ctx: Ctx, ox: number, frame: number): void {
@@ -1575,7 +1619,6 @@ export function drawRing(ctx: Ctx, ox: number, frame: number, color: string): vo
 }
 
 export function drawGlowDot(ctx: Ctx, color: string): void {
-  // Hot white core → saturated mid → soft fade. Reads as true arcade bloom under ADD.
   const mid = color.replace(/,\s*[\d.]+\)$/, ',0.55)');
   const g = ctx.createRadialGradient(8, 8, 0, 8, 8, 8);
   g.addColorStop(0, 'rgba(255,255,255,1)');
@@ -1584,6 +1627,21 @@ export function drawGlowDot(ctx: Ctx, color: string): void {
   g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 16, 16);
+}
+
+/** Smooth high-res radial bloom (128x128) so large torch/portal/lamp halos never pixelate. */
+export function drawGlowDotHD(ctx: Ctx, size: number, color: string): void {
+  const c = size / 2;
+  const mid = color.replace(/,\s*[\d.]+\)$/, ',0.42)');
+  const soft = color.replace(/,\s*[\d.]+\)$/, ',0.12)');
+  const g = ctx.createRadialGradient(c, c, 0, c, c, c);
+  g.addColorStop(0, 'rgba(255,252,240,0.95)');
+  g.addColorStop(0.18, color);
+  g.addColorStop(0.48, mid);
+  g.addColorStop(0.76, soft);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
 }
 
 export function drawVignette(ctx: Ctx, w: number, h: number): void {
@@ -1904,10 +1962,12 @@ export function drawStalker(ctx: Ctx, ox: number, frame: number, r: MonsterRamp)
   for (const [dx, dy] of [[-10, 18], [10, 22], [0, 6]] as [number, number][]) PX(ctx, cx + dx, dy + bob, r.detail);
 }
 
-export function drawRadialLight(ctx: Ctx, w: number, h: number, inner = 'rgba(255,206,130,0.95)', outer = 'rgba(255,150,40,0)'): void {
-  const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.min(w, h) / 2);
+export function drawRadialLight(ctx: Ctx, w: number, h: number, inner = 'rgba(255,218,148,0.92)', outer = 'rgba(255,140,36,0)'): void {
+  const cx = w / 2, cy = h / 2, r = Math.min(w, h) / 2;
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
   g.addColorStop(0, inner);
-  g.addColorStop(0.45, 'rgba(255,176,80,0.35)');
+  g.addColorStop(0.28, 'rgba(255,188,92,0.52)');
+  g.addColorStop(0.62, 'rgba(255,146,48,0.16)');
   g.addColorStop(1, outer);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
@@ -1937,17 +1997,18 @@ export function drawIconFish(ctx: Ctx): void {
 }
 
 export function drawArrow(ctx: Ctx, ox = 0): void {
-  // wooden shaft
-  R(ctx, ox + 2, 2, 8, 2, '#8a5a28');
-  R(ctx, ox + 2, 2, 8, 1, '#b5894a');
-  // steel head
-  R(ctx, ox + 9, 1, 3, 4, '#cfd6e8');
+  R(ctx, ox + 2, 2, 8, 2, '#7d4f22');
+  R(ctx, ox + 2, 2, 8, 1, '#c89b5a');
+  R(ctx, ox + 9, 1, 3, 4, '#9aa6be');
+  R(ctx, ox + 10, 1, 2, 2, '#dde5f6');
   PX(ctx, ox + 12, 2, '#ffffff');
-  PX(ctx, ox + 12, 3, '#ffffff');
-  // fletching
-  R(ctx, ox + 0, 1, 2, 4, '#c43c2a');
-  PX(ctx, ox + 1, 0, '#e05a3a');
-  PX(ctx, ox + 1, 5, '#e05a3a');
+  PX(ctx, ox + 12, 3, '#e4ecff');
+  PX(ctx, ox + 13, 2, '#ffffff');
+  R(ctx, ox + 0, 1, 3, 1, '#d83f2e');
+  R(ctx, ox + 0, 4, 3, 1, '#b82e20');
+  PX(ctx, ox + 1, 0, '#ff745c');
+  PX(ctx, ox + 1, 5, '#e8503c');
+  PX(ctx, ox + 2, 2, '#f5ecd4');
 }
 
 export function drawBolt(ctx: Ctx): void {

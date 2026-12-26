@@ -180,10 +180,17 @@ export class CharacterSelectScene extends Phaser.Scene {
     cont.add(this.add.text(w / 2, 12, def.name, { fontFamily: 'MedievalSharp, "Trebuchet MS", cursive', fontSize: `${nameSize}px`, color: numHex(color), fontStyle: 'bold' }).setOrigin(0.5, 0));
     cont.add(this.add.text(w / 2, 36, def.role.toUpperCase(), { fontFamily: 'MedievalSharp, "Trebuchet MS", cursive', fontSize: '10px', color: C.inkDim }).setOrigin(0.5, 0));
 
-    cont.add(this.add.image(w / 2, 118, 'fx-light').setScale(1.1).setAlpha(0.22).setBlendMode(Phaser.BlendModes.ADD).setTint(color));
-    const spr = this.add.sprite(w / 2, 118, `hero-${cls}-sheet`).setScale(1.9);
+    /* charselect-hd-aura */
+    cont.add(this.add.image(w / 2, 116, 'fx-glow-white-hd').setScale(0.95).setAlpha(0.28).setBlendMode(Phaser.BlendModes.ADD).setTint(color));
+    const ped = this.add.graphics();
+    ped.fillStyle(0x161d34, 0.95);
+    ped.fillEllipse(w / 2, 146, 56, 14);
+    ped.lineStyle(1, color, 0.55);
+    ped.strokeEllipse(w / 2, 146, 56, 14);
+    cont.add(ped);
+    const spr = this.add.sprite(w / 2, 116, `hero-${cls}-sheet`).setScale(1.9);
     spr.play(`${cls}-idle-down`);
-    cont.add(this.add.image(w / 2, 144, 'fx-shadow').setScale(1.8).setAlpha(0.55));
+    cont.add(this.add.image(w / 2, 145, 'fx-shadow').setScale(1.8).setAlpha(0.6));
     cont.add(spr);
     this.tweens.add({ targets: spr, y: 112, duration: 1100 + idx * 90, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
