@@ -7,32 +7,83 @@ export interface TouchAxes {
   y: number;
 }
 
-export interface TouchFrame {
+/** Every on-screen button. `ability` is hold-aware (Necromancer / Bard / Arcanist radials). */
+export type TouchButton =
+  | 'attack'
+  | 'magic'
+  | 'use'
+  | 'dash'
+  | 'potion'
+  | 'ability'
+  | 'secondary'
+  | 'tertiary'
+  | 'ultimate'
+  | 'steal'
+  | 'inventory';
+
+export const TOUCH_BUTTONS: TouchButton[] = [
+  'attack',
+  'magic',
+  'use',
+  'dash',
+  'potion',
+  'ability',
+  'secondary',
+  'tertiary',
+  'ultimate',
+  'steal',
+  'inventory',
+];
+
+export type TouchFrame = {
   move: TouchAxes;
   aim: TouchAxes;
-  attack: boolean;
-  magic: boolean;
-  use: boolean;
-  dash: boolean;
-  potion: boolean;
+} & Record<TouchButton, boolean>;
+
+/** What the touch overlay needs to know about the current P1 hero (published by DungeonScene). */
+export interface TouchHeroInfo {
+  classId: string;
+  secondary: boolean;
+  tertiary: boolean;
+  ultimate: boolean;
 }
 
 const PREF_KEY = 'sb_touch_controls';
 
-const emptyFrame = (): TouchFrame => ({
-  move: { x: 0, y: 0 },
-  aim: { x: 0, y: 0 },
+const emptyButtons = (): Record<TouchButton, boolean> => ({
   attack: false,
   magic: false,
   use: false,
   dash: false,
   potion: false,
+  ability: false,
+  secondary: false,
+  tertiary: false,
+  ultimate: false,
+  steal: false,
+  inventory: false,
+});
+
+const emptyFrame = (): TouchFrame => ({
+  move: { x: 0, y: 0 },
+  aim: { x: 0, y: 0 },
+  ...emptyButtons(),
 });
 
 class TouchState {
   private frame = emptyFrame();
   private prev = emptyFrame();
+  /** Latched edges so a tap that starts and ends between two game frames is never lost. */
+  private pressLatch = emptyButtons();
+  private releaseLatch = emptyButtons();
+  /** Presses that began on the touch overlay (vs. keyboard), for tap-vs-hold menus. */
+  private touchOrigin = emptyButtons();
   private visible = false;
+  private hero: TouchHeroInfo | null = null;
+  private modalOpen = false;
+  /** Monotonic counter bumped whenever a radial option is tapped on the canvas. */
+  radialTapSeq = 0;
+  radialTapId: string | null = null;
 
   isTouchDevice(): boolean {
     if (typeof window === 'undefined') return false;
@@ -88,7 +139,12 @@ class TouchState {
     this.frame.aim.y = y;
   }
 
-  setButton(name: 'attack' | 'magic' | 'use' | 'dash' | 'potion', down: boolean): void {
+  setButton(name: TouchButton, down: boolean): void {
+    if (down && !this.frame[name]) {
+      this.pressLatch[name] = true;
+      this.touchOrigin[name] = true;
+    }
+    if (!down && this.frame[name]) this.releaseLatch[name] = true;
     this.frame[name] = down;
   }
 
@@ -97,26 +153,53 @@ class TouchState {
     return this.frame;
   }
 
-  justPressed(name: 'magic' | 'use' | 'dash' | 'potion'): boolean {
-    return this.frame[name] && !this.prev[name];
+  isDown(name: TouchButton): boolean {
+    return this.visible && this.frame[name];
   }
 
-  /** Call at the end of the gameplay input tick so justPressed is edge-triggered. */
+  justPressed(name: TouchButton): boolean {
+    if (!this.visible) return false;
+    return this.pressLatch[name] || (this.frame[name] && !this.prev[name]);
+  }
+
+  justReleased(name: TouchButton): boolean {
+    if (!this.visible) return false;
+    return this.releaseLatch[name] || (!this.frame[name] && this.prev[name]);
+  }
+
+  /** Call once at the end of the scene update so edges are seen by menus and gameplay alike. */
   endFrame(): void {
     this.prev = {
+      ...this.frame,
       move: { ...this.frame.move },
       aim: { ...this.frame.aim },
-      attack: this.frame.attack,
-      magic: this.frame.magic,
-      use: this.frame.use,
-      dash: this.frame.dash,
-      potion: this.frame.potion,
     };
+    this.pressLatch = emptyButtons();
+    this.releaseLatch = emptyButtons();
   }
 
   reset(): void {
     this.frame = emptyFrame();
     this.prev = emptyFrame();
+    this.pressLatch = emptyButtons();
+    this.releaseLatch = emptyButtons();
+  }
+
+  setHeroInfo(info: TouchHeroInfo | null): void {
+    this.hero = info;
+  }
+
+  heroInfo(): TouchHeroInfo | null {
+    return this.hero;
+  }
+
+  /** True while an in-game window (inventory, shop, dialogue...) is open. */
+  setModalOpen(v: boolean): void {
+    this.modalOpen = v;
+  }
+
+  isModalOpen(): boolean {
+    return this.modalOpen;
   }
 }
 

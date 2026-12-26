@@ -241,3 +241,99 @@
     height: 52px;
   }
 }
+
+/* Class ability / skills / bag cluster, stacked above the core action buttons. */
+.sa-extra {
+  pointer-events: none;
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-content: flex-end;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.sa-extra button {
+  pointer-events: auto;
+  flex: 0 0 56px;
+}
+
+.sa-extra button[hidden] {
+  display: none;
+}
+
+.sa-actions button.sa-abil {
+  border-color: #b58cff;
+  color: #efe2ff;
+  background: rgba(46, 24, 78, 0.86);
+  box-shadow: 0 0 12px rgba(170, 120, 255, 0.45);
+}
+
+.sa-actions button.sa-abil:active,
+.sa-actions button.sa-abil.held {
+  background: rgba(104, 58, 168, 0.96);
+}
+
+.sa-actions button.sa-skill,
+.sa-actions button.sa-skill2 {
+  border-color: #5fb4ff;
+  color: #dff1ff;
+  background: rgba(14, 36, 70, 0.86);
+}
+
+.sa-actions button.sa-ult {
+  border-color: #ffd24a;
+  color: #fff3c4;
+  background: rgba(78, 54, 10, 0.88);
+  box-shadow: 0 0 10px rgba(255, 210, 74, 0.4);
+}
+
+.sa-actions button.sa-bag {
+  border-color: #c9a36a;
+  color: #f6e6c8;
+  background: rgba(52, 34, 16, 0.88);
+}
+
+.sa-actions button.sa-steal {
+  border-color: #8fd18f;
+  color: #e2ffe2;
+  background: rgba(18, 52, 26, 0.86);
+  font-size: 10px;
+}
+
+@media (max-width: 760px), (orientation: portrait) {
+  .sa-extra button {
+    flex-basis: 52px;
+  }
+}
+
+/* Short landscape tablets: tighten the cluster so it stays clear of the top bar. */
+@media (orientation: landscape) and (max-height: 640px) {
+  .sa-actions {
+    gap: 6px;
+  }
+  .sa-extra {
+    gap: 6px;
+    margin-bottom: 2px;
+  }
+  .sa-actions button {
+    height: 50px;
+  }
+}
+
+/* Portrait: the canvas letterboxes into a middle band and the right HUD panel sits
+   under the right edge, so pull the action cluster left over the play area and
+   lift it clear of the aim stick. */
+@media (orientation: portrait) {
+  .sa-actions {
+    right: max(12px, env(safe-area-inset-right), 27vw);
+    bottom: calc(140px + env(safe-area-inset-bottom));
+  }
+}
+
+/* In-game window open: only BAG stays, so nothing covers the window's own buttons (e.g. CLOSE). */
+#sa-touch.modal-open .sa-actions button:not(.sa-bag) {
+  visibility: hidden;
+  pointer-events: none;
+}

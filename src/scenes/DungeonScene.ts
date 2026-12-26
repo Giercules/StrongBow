@@ -402,6 +402,14 @@ export class DungeonScene extends Phaser.Scene {
   private radialNodes: { t: string; dx: number; dy: number; a0: number; a1: number; g: Phaser.GameObjects.Graphics; icon?: Phaser.GameObjects.Image; txt: Phaser.GameObjects.Text }[] = [];
   private radialCenterId: string | null = null;
   private abilityDownAt = 0;
+  /** Touch: the summon / song wheel was opened by a TAP on ABIL and stays open until a choice is tapped. */
+  private radialSticky = false;
+  /** Touch: a wheel choice was confirmed by tapping it; ignore the matching ABIL release. */
+  private radialTapConsumed = false;
+  /** True when the current class-ability press started on the touch ABIL button. */
+  private abilityPressFromTouch = false;
+  private radialPointerPrev = new Map<number, boolean>();
+  private radialHint?: Phaser.GameObjects.Text;
   /** Class Ability Expansion: persistent ground zones + tracked corpses. */
   private groundZones: GroundZone[] = [];
   private corpses: Corpse[] = [];
@@ -916,6 +924,8 @@ export class DungeonScene extends Phaser.Scene {
     this.generators = [];
     this.foundGens = new Set();
     this.radialOpen = false;
+    this.radialSticky = false;
+    this.radialTapConsumed = false;
     this.abilityDownAt = 0;
     this.radial = undefined;
     this.radialNodes = [];
@@ -2058,6 +2068,7 @@ export class DungeonScene extends Phaser.Scene {
   update(time: number, delta: number): void {
     this.refreshPauseState();
     this.pollMenus();
+    this.pollTouchMenus();
     this.updateCoop(time);
 
     if (!this.paused && !this.won) {
@@ -2107,6 +2118,8 @@ export class DungeonScene extends Phaser.Scene {
     if (this.wisp) this.updateFamiliar(time);
     this.updateCamera();
     this.updateMinimap();
+    // Touch edges are consumed once per frame, after menus (which run while paused) and gameplay.
+    if (touchState.isVisible()) touchState.endFrame();
     // ~11 Hz is plenty for HP bars + the m:ss timer, and skips rebuilding the
     // slot/controls object graph on every frame. Gameplay events that need an
     // instant HUD refresh still call syncHudData() directly.
@@ -2191,6 +2204,14 @@ export class DungeonScene extends Phaser.Scene {
       if (this.input2.justDown('p1', 'steal') || this.input2.padJustDown('p1', 'steal')) this.attemptPickpocket(0);
       if (this.players[1] && (this.input2.justDown('p2', 'steal') || this.input2.padJustDown('p2', 'steal'))) this.attemptPickpocket(1);
     }
+  }
+
+  /** Touch BAG / STEAL buttons. Runs even while paused so BAG can close the open inventory. */
+  private pollTouchMenus(): void {
+    if (!touchState.isVisible()) return;
+    if (this.won || this.input2.capturing || this.gameOverUI.isOpen() || this.saveLoadUI.isOpen()) return;
+    if (touchState.justPressed('inventory')) this.toggleInventory(0);
+    if (touchState.justPressed('steal') && !this.anyOverlayOpen()) this.attemptPickpocket(0);
   }
 
   private toggleInventory(idx: number): void {
@@ -2331,7 +2352,6 @@ export class DungeonScene extends Phaser.Scene {
       this.handleAbilityInput(p1, time);
       this.handleActiveInput(p1, time);
       this.checkLowHealth(p1);
-      if (touch) touchState.endFrame();
     }
     if (p1) p1.tick(time, delta);
 
@@ -3197,9 +3217,15 @@ export class DungeonScene extends Phaser.Scene {
    *  necromancer, or casts Meteor for the arcanist. Everyone else taps their
    *  ability outright. */
   private handleAbilityInput(p1: Hero, time: number): void {
-    const down = this.input2.justDown('p1', 'ability') || this.input2.padJustDown('p1', 'ability');
-    const held = this.input2.isDown('p1', 'ability') || this.input2.padAbilityDown('p1');
-    const up = this.input2.justUp('p1', 'ability') || this.input2.padJustUp('p1', 'ability');
+    const touchOn = touchState.isVisible();
+    const tDown = touchOn && touchState.justPressed('ability');
+    const tHeld = touchOn && touchState.isDown('ability');
+    const kbHeld = this.input2.isDown('p1', 'ability') || this.input2.padAbilityDown('p1');
+    const down = this.input2.justDown('p1', 'ability') || this.input2.padJustDown('p1', 'ability') || tDown;
+    const held = kbHeld || tHeld;
+    let up = this.input2.justUp('p1', 'ability') || this.input2.padJustUp('p1', 'ability') || (touchOn && touchState.justReleased('ability'));
+    if (held) up = false; // another source (key / pad / ABIL) is still holding it
+    if (down) this.abilityPressFromTouch = tDown && !this.input2.justDown('p1', 'ability') && !this.input2.padJustDown('p1', 'ability');
     if (p1.classId === 'thief') {
       if (down) this.toggleSneak(p1);
       return;
@@ -3211,6 +3237,9 @@ export class DungeonScene extends Phaser.Scene {
     }
     const radialClass = p1.classId === 'necromancer' || p1.classId === 'arcanist' || p1.classId === 'bard';
     if (!radialClass) {
+      // A sticky wheel left over from a class change should never linger.
+      if (this.radialOpen && this.radialSticky) this.closeSummonRadial();
+
       if (down && p1.canAbility(time)) {
         this.useAbility(p1, time);
         p1.markAbilityUsed(time);
@@ -3218,29 +3247,104 @@ export class DungeonScene extends Phaser.Scene {
       return;
     }
     const mode: 'necro' | 'arcane' | 'song' = p1.classId === 'arcanist' ? 'arcane' : p1.classId === 'bard' ? 'song' : 'necro';
-    if (down) this.abilityDownAt = time;
+    if (down) {
+      this.abilityDownAt = time;
+      this.radialTapConsumed = false;
+    }
     if (held && this.abilityDownAt && !this.radialOpen && time - this.abilityDownAt > 200) this.openSummonRadial(mode);
+    if (this.radialOpen) {
+      // Touch: tapping a wheel option (or its hub) confirms it right away.
+      let tap = touchOn ? this.pollRadialTap() : null;
+      // A touch on the HTML overlay (e.g. tapping ABIL again) can also register as a
+      // canvas pointer outside the wheel; never treat that as an outside-tap cancel.
+      const abilTouch = touchOn && (touchState.isDown('ability') || touchState.justPressed('ability') || touchState.justReleased('ability'));
+      if (tap === 'outside' && abilTouch) tap = null;
+      if (tap === 'outside') {
+        if (this.radialSticky) {
+          this.closeSummonRadial();
+          this.radialTapConsumed = held;
+          this.abilityDownAt = 0;
+        }
+      } else if (tap) {
+        if (tap === '__hub') {
+          if (this.radialCenterId) this.radialPick = this.radialCenterId;
+        } else this.radialPick = tap;
+        this.confirmRadialChoice(p1, time);
+        this.radialTapConsumed = held;
+        this.abilityDownAt = 0;
+      }
+    }
     if (this.radialOpen) {
       this.updateSummonRadial();
       p1.setMoveInput(0, 0); // freeze movement while aiming the radial
     }
     if (up) {
-      if (this.radialOpen) {
-        this.closeSummonRadial();
-        if (mode === 'arcane') this.summonArcane(p1, this.radialPick as ArcaneType);
-        else if (mode === 'song') this.bardSing(p1, this.radialPick as SongId);
-        else { this.selectedSkeleton = this.radialPick as SummonChoice; this.trySummon(p1, time); }
+      if (this.radialTapConsumed) {
+        this.radialTapConsumed = false;
+      } else if (this.radialOpen) {
+        this.confirmRadialChoice(p1, time);
       } else if (this.abilityDownAt) {
-        // quick tap: necro raises the last servant; arcanist nukes with Meteor;
-        // the bard strikes an Encore power chord
-        if (mode === 'arcane' || mode === 'song') {
+        if (this.abilityPressFromTouch) {
+          // Touch quick-tap on ABIL opens the wheel and leaves it open so the
+          // player can simply tap the skeleton / song / familiar they want.
+          this.openSummonRadial(mode);
+          this.radialSticky = true;
+          this.updateRadialHint();
+        } else if (mode === 'arcane' || mode === 'song') {
+          // quick tap: arcanist nukes with Meteor; the bard strikes an Encore power chord
           if (p1.canAbility(time)) { this.useAbility(p1, time); p1.markAbilityUsed(time); }
         } else {
+          // quick tap: necro raises the last servant
           this.trySummon(p1, time);
         }
       }
       this.abilityDownAt = 0;
     }
+  }
+
+  /** Execute the highlighted wheel choice and close the wheel. */
+  private confirmRadialChoice(p1: Hero, time: number): void {
+    const mode = this.radialMode;
+    const pick = this.radialPick;
+    this.closeSummonRadial();
+    if (mode === 'arcane') this.summonArcane(p1, pick as ArcaneType);
+    else if (mode === 'song') this.bardSing(p1, pick as SongId);
+    else { this.selectedSkeleton = pick as SummonChoice; this.trySummon(p1, time); }
+  }
+
+  /** Detect a fresh canvas tap while the wheel is open. Returns the tapped option id,
+   *  '__hub' for the center hub, 'outside' for a tap beyond the wheel, or null. */
+  private pollRadialTap(): string | null {
+    const pointers = this.input.manager.pointers;
+    let result: string | null = null;
+    for (const ptr of pointers) {
+      const was = this.radialPointerPrev.get(ptr.id) ?? false;
+      const now = ptr.isDown;
+      this.radialPointerPrev.set(ptr.id, now);
+      if (!now || was || result) continue;
+      const pdx = ptr.x - PLAY_AREA_X - PLAY_AREA_WIDTH / 2;
+      const pdy = ptr.y - GAME_HEIGHT / 2;
+      const mag = Math.hypot(pdx, pdy);
+      const R = 92;
+      const RING = 40;
+      if (mag > R + 14) { result = 'outside'; continue; }
+      if (mag <= RING) { result = '__hub'; continue; }
+      const deg = ((Math.atan2(pdy, pdx) * 180) / Math.PI + 360) % 360;
+      const ids = this.radialMode === 'arcane' ? ARCANE_ORDER : this.radialMode === 'song' ? (SONG_ORDER as string[]) : (['tank', 'archer', 'mage', 'thief'] as string[]);
+      const idx = deg >= 315 || deg < 45 ? 1 : deg < 135 ? 2 : deg < 225 ? 3 : 0;
+      result = ids[idx] as string;
+    }
+    return result;
+  }
+
+  private updateRadialHint(): void {
+    if (!this.radial || !this.radialSticky) return;
+    if (this.radialHint) return;
+    const label = this.radialMode === 'song' ? 'Tap a song' : this.radialMode === 'arcane' ? 'Tap a familiar' : 'Tap a servant';
+    this.radialHint = this.add
+      .text(0, 92 + 22, label + '  ·  tap outside to close', { fontFamily: 'MedievalSharp, "Trebuchet MS", cursive', fontSize: '11px', color: '#ffe9a8', stroke: '#000', strokeThickness: 3 })
+      .setOrigin(0.5);
+    this.radial.add(this.radialHint);
   }
 
   /** Player 2's class ability (tap only — the P1 hold-radial stays P1's). */
@@ -3269,7 +3373,8 @@ export class DungeonScene extends Phaser.Scene {
     const slots: ActiveSlot[] = ['secondary', 'tertiary', 'ultimate'];
     for (const slot of slots) {
       // justDown resolves keyboard binds plus the gamepad mapping (secondary=L2)
-      if (this.input2.justDown(p, slot) && h.canActive(slot, time)) {
+      const touchSlot = p === 'p1' && touchState.isVisible() && touchState.justPressed(slot);
+      if ((this.input2.justDown(p, slot) || touchSlot) && h.canActive(slot, time)) {
         if (this.useActive(h, slot, time)) h.markActive(slot, time);
       }
     }
@@ -3391,6 +3496,9 @@ export class DungeonScene extends Phaser.Scene {
   private openSummonRadial(mode: 'necro' | 'arcane' | 'song' = 'necro'): void {
     if (this.radialOpen) return;
     this.radialOpen = true;
+    this.radialSticky = false;
+    this.radialPointerPrev.clear();
+    for (const ptr of this.input.manager.pointers) this.radialPointerPrev.set(ptr.id, ptr.isDown);
     this.radialMode = mode;
     const R = 92; // outer radius
     const RING = 40; // inner hub radius
@@ -3471,8 +3579,11 @@ export class DungeonScene extends Phaser.Scene {
     let ang: number | null = null;
     let center = false;
     const st = this.input2.move('p1');
+    const tm = touchState.isVisible() ? touchState.consume().move : null;
+    const touchAim = !!tm && Math.hypot(tm.x, tm.y) > 0.35;
     if (st.x || st.y) ang = Math.atan2(st.y, st.x);
-    else {
+    else if (touchAim && tm) ang = Math.atan2(tm.y, tm.x);
+    else if (!touchState.isVisible()) {
       const ptr = this.input.activePointer;
       const pdx = ptr.x - PLAY_AREA_X - PLAY_AREA_WIDTH / 2;
       const pdy = ptr.y - GAME_HEIGHT / 2;
@@ -3517,9 +3628,11 @@ export class DungeonScene extends Phaser.Scene {
   private closeSummonRadial(): void {
     this.radial?.destroy();
     this.radial = undefined;
+    this.radialHint = undefined;
     this.radialNodes = [];
     this.radialCenterId = null;
     this.radialOpen = false;
+    this.radialSticky = false;
   }
 
   /** A summon's duration elapsed: crumble it to dust. */
@@ -7884,6 +7997,18 @@ export class DungeonScene extends Phaser.Scene {
       elapsedMs: this.time.now - this.startTime,
       controls: this.input2?.hasPad() ? formatHudControlsPad(this.twoPlayer) : formatHudControls(settings.bindings, this.twoPlayer),
     };
+    touchState.setModalOpen(this.anyOverlayOpen());
+    const touchHero = this.players[0];
+    touchState.setHeroInfo(
+      touchHero
+        ? {
+            classId: touchHero.classId,
+            secondary: touchHero.activeUnlocked('secondary'),
+            tertiary: touchHero.activeUnlocked('tertiary'),
+            ultimate: touchHero.activeUnlocked('ultimate'),
+          }
+        : null
+    );
     this.registry.set(HUD_REGISTRY_KEY, data);
   }
 
