@@ -1,6 +1,6 @@
 import type { Direction, EnemyId, HeroClassId, LevelData, ThemeId } from '../core/types';
 
-export type DioramaMode = 'hidden' | 'menu' | 'dungeon';
+export type DioramaMode = 'hidden' | 'menu' | 'hero-select' | 'dungeon';
 
 export interface DioramaHeroState {
   id: string;
