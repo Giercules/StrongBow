@@ -3,6 +3,7 @@ import { Tile } from '../core/constants';
 import type { LevelData, ThemeId } from '../core/types';
 import { DIORAMA_THEMES, getGroundBumpTexture, getTerrainMaterial, getToyMaterial } from './palettes';
 import { buildMapScenery } from './SceneryBuilder';
+import { Models } from './ModelLibrary';
 
 export interface BuiltWorld {
   group: THREE.Group;
@@ -106,6 +107,91 @@ export function buildDioramaWorld(level: LevelData): BuiltWorld {
   const waterCoords: { x: number; y: number }[] = [];
   const lavaCoords: { x: number; y: number; isPoison: boolean }[] = [];
 
+  // Helper to attach real KayKit GLB/GLTF static models into the world group
+  const placeModel = (
+    relPath: string,
+    wx: number,
+    wz: number,
+    opts: { targetHeight?: number; targetFootprint?: number; rotY?: number; offsetY?: number }
+  ) => {
+    const holder = new THREE.Group();
+    holder.position.set(wx, 0, wz);
+    group.add(holder);
+    Models.attachStatic(holder, relPath, opts);
+  };
+
+  // Group contiguous house-* tiles into whole buildings so we place real KayKit Medieval .gltf buildings!
+  const houseMap = new Map<string, { x: number; y: number; roof?: string; sign?: string }>();
+  for (const d of level.decor ?? []) {
+    const rx = Math.round(d.x);
+    const ry = Math.round(d.y);
+    const key = `${rx},${ry}`;
+    if (d.key.startsWith('house-') || d.key.startsWith('shop-sign-') || d.key === 'chimney') {
+      let cell = houseMap.get(key);
+      if (!cell) {
+        cell = { x: rx, y: ry };
+        houseMap.set(key, cell);
+      }
+      if (d.key.startsWith('house-roof-')) cell.roof = d.key.slice('house-roof-'.length);
+      if (d.key.startsWith('shop-sign-')) cell.sign = d.key.slice('shop-sign-'.length);
+    }
+  }
+  const visitedHouses = new Set<string>();
+  const buildingFootprints: { x0: number; y0: number; x1: number; y1: number; roof: string; sign?: string }[] = [];
+  for (const [k, cell] of houseMap) {
+    if (visitedHouses.has(k)) continue;
+    const queue = [cell];
+    visitedHouses.add(k);
+    let x0 = cell.x, x1 = cell.x, y0 = cell.y, y1 = cell.y;
+    let roof = cell.roof ?? 'blue';
+    let sign = cell.sign;
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      if (cur.x < x0) x0 = cur.x;
+      if (cur.x > x1) x1 = cur.x;
+      if (cur.y < y0) y0 = cur.y;
+      if (cur.y > y1) y1 = cur.y;
+      if (cur.roof) roof = cur.roof;
+      if (cur.sign) sign = cur.sign;
+      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const nk = `${cur.x + dx},${cur.y + dy}`;
+        if (!visitedHouses.has(nk) && houseMap.has(nk)) {
+          visitedHouses.add(nk);
+          queue.push(houseMap.get(nk)!);
+        }
+      }
+    }
+    buildingFootprints.push({ x0, y0, x1, y1, roof, sign });
+  }
+
+  // Place one real KayKit Medieval .gltf building per contiguous building footprint!
+  for (let bi = 0; bi < buildingFootprints.length; bi++) {
+    const b = buildingFootprints[bi];
+    const bw = b.x1 - b.x0 + 1;
+    const bh = b.y1 - b.y0 + 1;
+    const bx = (b.x0 + b.x1 + 1) * 0.5;
+    const bz = (b.y0 + b.y1 + 1) * 0.5;
+    let modelPath = 'town/building_home_A_blue.gltf';
+    if (b.sign === 'sword') modelPath = 'town/building_barracks_red.gltf';
+    else if (b.sign === 'anvil') modelPath = 'town/building_blacksmith_blue.gltf';
+    else if (b.sign === 'vial') modelPath = 'town/building_church_green.gltf';
+    else if (b.sign === 'tankard') modelPath = 'town/building_tavern_yellow.gltf';
+    else if (b.sign === 'coin') modelPath = 'town/building_castle_blue.gltf';
+    else if (b.sign === 'windmill') modelPath = 'town/building_windmill_yellow.gltf';
+    else if (b.sign === 'lumbermill') modelPath = 'town/building_lumbermill_red.gltf';
+    else if (b.sign === 'watermill') modelPath = 'town/building_watermill_blue.gltf';
+    else if (b.sign === 'watchtower') modelPath = 'town/building_tower_A_blue.gltf';
+    else if (b.sign === 'archery') modelPath = 'town/building_archeryrange_red.gltf';
+    else if (b.roof === 'red') modelPath = 'town/building_home_A_red.gltf';
+    else if (b.roof === 'green') modelPath = 'town/building_home_A_green.gltf';
+    else if (b.roof === 'teak' || b.roof === 'thatch') modelPath = 'town/building_home_B_yellow.gltf';
+    else modelPath = bi % 2 === 0 ? 'town/building_home_A_blue.gltf' : 'town/building_home_B_blue.gltf';
+
+    // Warm stone foundation pad under each building
+    pushInst(buckets, 'floorTile', new THREE.Vector3(bx, -0.02, bz), new THREE.Vector3(bw + 0.25, 0.14, bh + 0.25), 0, 0xd8ccb4);
+    placeModel(modelPath, bx, bz, { targetFootprint: Math.min(Math.max(bw, bh) * 0.72, 6.2) });
+  }
+
   // Decor occupancy map to avoid scattering grass/flowers under props
   const decorAt = new Set<string>();
   const houseTiles = new Set<string>();
@@ -131,13 +217,20 @@ export function buildDioramaWorld(level: LevelData): BuiltWorld {
         pushInst(buckets, 'wallBody', new THREE.Vector3(cx, wallH * 0.5 - 0.1, cz), new THREE.Vector3(0.99, wallH, 0.99), 0, pal.wallSide);
         pushInst(buckets, 'wallCap', new THREE.Vector3(cx, wallH - 0.04, cz), new THREE.Vector3(0.92, 0.14, 0.92), 0, pal.wallTop);
 
-        // Auto wall torch on south-facing dungeon walls
-        if (!pal.isDaylight && !level.interior && isWalkable(x, y + 1) && (x + y * 3) % 7 === 0) {
-          const tx = cx;
-          const tz = y + 1.04;
-          pushInst(buckets, 'woodCyl', new THREE.Vector3(tx, 0.82, tz), new THREE.Vector3(0.06, 0.28, 0.06), 0, 0x6b4428, 0.35);
-          pushInst(buckets, 'flame', new THREE.Vector3(tx, 1.02, tz + 0.07), new THREE.Vector3(0.11, 0.15, 0.11), 0, pal.torchColor);
-          torchPositions.push(new THREE.Vector3(tx, 1.25, tz + 0.15));
+        // Auto wall torch & KayKit Dungeon Remastered wall dressing on south-facing dungeon walls
+        if (!pal.isDaylight && !level.interior && isWalkable(x, y + 1)) {
+          const mod = (x + y * 3) % 9;
+          if (mod === 0) {
+            const tx = cx;
+            const tz = y + 1.04;
+            placeModel('dungeon/torch_mounted.glb', tx, tz, { targetHeight: 0.56, offsetY: 0.62 });
+            pushInst(buckets, 'flame', new THREE.Vector3(tx, 1.18, tz + 0.14), new THREE.Vector3(0.11, 0.16, 0.11), 0, pal.torchColor);
+            torchPositions.push(new THREE.Vector3(tx, 1.32, tz + 0.18));
+          } else if (mod === 4) {
+            placeModel('dungeon/banner_shield_red.glb', cx, y + 1.02, { targetHeight: 0.92, offsetY: 0.32 });
+          } else if (mod === 7 && !isWalkable(x - 1, y) && !isWalkable(x + 1, y)) {
+            placeModel('dungeon/pillar_decorated.glb', cx, y + 0.95, { targetHeight: 1.55 });
+          }
         }
         continue;
       }
@@ -212,7 +305,7 @@ export function buildDioramaWorld(level: LevelData): BuiltWorld {
   }
 
   // ---- Decor props (all StrongBow decor keys mapped to handcrafted toy 3D models) ----
-  const ROOF_COLORS: Record<string, number> = {
+  void 0; const _ROOF_COLORS: Record<string, number> = {
     red: 0xd94848,
     blue: 0x3b78d8,
     green: 0x2f9e5b,
@@ -228,38 +321,56 @@ export function buildDioramaWorld(level: LevelData): BuiltWorld {
     const h = hash2(Math.round(d.x), Math.round(d.y));
 
     if (k === 'road' || k === 'desert-road' || k === 'market-mat' || k === 'temple-step') {
-      const col =
+      // Seamless warm stone mortar bed (no neon-green grass peeking through seams!) + soft bevel paver slab
+      const mortarCol = k === 'desert-road' ? 0xc29e68 : 0xc2b396;
+      const paverCol =
         k === 'market-mat'
           ? 0xd946ef
           : k === 'desert-road'
-            ? 0xdcb47a
+            ? 0xdfb87f
             : (Math.round(d.x) + Math.round(d.y)) % 2 === 0
-              ? 0xe2d4ba
-              : 0xd6c6a8;
-      pushInst(buckets, 'floorTile', new THREE.Vector3(cx, 0.02, cz), new THREE.Vector3(0.95, 0.06, 0.95), 0, col);
+              ? 0xe8dcc4
+              : 0xdcccb0;
+      pushInst(buckets, 'floorTile', new THREE.Vector3(cx, 0.015, cz), new THREE.Vector3(1.03, 0.05, 1.03), 0, mortarCol);
+      pushInst(buckets, 'floorTile', new THREE.Vector3(cx, 0.038, cz), new THREE.Vector3(0.88, 0.04, 0.88), 0, paverCol);
     } else if (k === 'bridge-plank') {
-      pushInst(buckets, 'woodBox', new THREE.Vector3(cx, 0.03, cz), new THREE.Vector3(0.98, 0.12, 0.96), 0, (Math.round(d.x) + Math.round(d.y)) % 2 === 0 ? 0xa86b3a : 0x9c6132);
-    } else if (k.startsWith('house-roof-')) {
-      const rc = ROOF_COLORS[k.slice('house-roof-'.length)] ?? 0xd94848;
-      // Warm plaster lower block + chunky vibrant pitched toy roof slab + bevel ridge
-      pushInst(buckets, 'wallBody', new THREE.Vector3(cx, 0.55, cz), new THREE.Vector3(0.98, 1.1, 0.98), 0, 0xf3e5ce);
-      pushInst(buckets, 'wallCap', new THREE.Vector3(cx, 1.24, cz), new THREE.Vector3(1.04, 0.34, 1.04), 0, rc);
-      pushInst(buckets, 'wallCap', new THREE.Vector3(cx, 1.48, cz), new THREE.Vector3(0.76, 0.2, 0.76), 0, rc);
-    } else if (k === 'house-wall' || k === 'house-base' || k === 'house-beam' || k === 'house-post' || k === 'house-window') {
-      // Cozy cream half-timber cottage wall with stone base, oak beams, and glowing amber windows
-      pushInst(buckets, 'wallBody', new THREE.Vector3(cx, 0.58, cz), new THREE.Vector3(0.98, 1.16, 0.98), 0, 0xf5e8d0);
-      pushInst(buckets, 'wallCap', new THREE.Vector3(cx, 0.1, cz), new THREE.Vector3(1.01, 0.22, 1.01), 0, 0x94a3b8);
-      if (k === 'house-beam' || k === 'house-post') {
-        pushInst(buckets, 'woodBox', new THREE.Vector3(cx, k === 'house-beam' ? 1.14 : 0.62, cz + 0.46), new THREE.Vector3(k === 'house-beam' ? 1.02 : 0.22, k === 'house-beam' ? 0.16 : 1.1, 0.12), 0, 0x6b4226);
-      } else if (k === 'house-window') {
-        pushInst(buckets, 'woodBox', new THREE.Vector3(cx, 0.68, cz + 0.47), new THREE.Vector3(0.46, 0.46, 0.1), 0, 0x5c3a21);
-        pushInst(buckets, 'flame', new THREE.Vector3(cx, 0.68, cz + 0.51), new THREE.Vector3(0.18, 0.18, 0.05), 0, 0xffd670);
+      pushInst(buckets, 'woodBox', new THREE.Vector3(cx, 0.04, cz), new THREE.Vector3(1.02, 0.14, 0.98), 0, (Math.round(d.x) + Math.round(d.y)) % 2 === 0 ? 0xa86b3a : 0x985e30);
+    } else if (k.startsWith('house-') || k.startsWith('shop-sign-') || k === 'chimney') {
+      // Rendered as full KayKit Medieval .gltf buildings via buildingFootprints above!
+      continue;
+    } else if (k === 'well') {
+      placeModel('town/building_well_blue.gltf', cx, cz, { targetFootprint: 1.5 });
+    } else if (k === 'weapon-rack') {
+      placeModel('town/weaponrack.gltf', cx, cz, { targetHeight: 0.95 });
+    } else if (k === 'cart') {
+      placeModel('town/wheelbarrow.gltf', cx, cz, { targetFootprint: 1.15, rotY: h * 6 });
+    } else if (k === 'tent') {
+      placeModel('town/tent.gltf', cx, cz, { targetFootprint: 1.65 });
+    } else if (k === 'town-gate') {
+      placeModel('town/wall_straight_gate.gltf', cx, cz, { targetFootprint: 3.1 });
+    } else if (k === 'gnarled-oak') {
+      placeModel(h > 0.65 ? 'town/trees_A_medium.gltf' : h > 0.3 ? 'town/tree_single_A.gltf' : 'town/tree_single_B.gltf', cx, cz, {
+        targetHeight: 2.3 + h * 0.7,
+        rotY: h * 6.28,
+      });
+    } else if (k === 'lilypad') {
+      placeModel('town/waterlily_A.gltf', cx, cz, { targetFootprint: 0.75, offsetY: -0.06, rotY: h * 6 });
+    } else if (k === 'reeds') {
+      placeModel('town/waterplant_A.gltf', cx, cz, { targetHeight: 0.75, offsetY: -0.06, rotY: h * 6 });
+    } else if (k === 'pillar') {
+      placeModel('dungeon/pillar_decorated.glb', cx, cz, { targetHeight: 1.85 });
+    } else if (k === 'rubble') {
+      placeModel('dungeon/rubble_large.glb', cx, cz, { targetFootprint: 0.95, rotY: h * 6 });
+    } else if (k === 'banner') {
+      if (level.town || level.overworld) {
+        placeModel(h > 0.5 ? 'town/flag_red.gltf' : 'town/flag_blue.gltf', cx, cz, { targetHeight: 1.6 });
+      } else {
+        placeModel('dungeon/banner_red.glb', cx, cz, { targetHeight: 1.75 });
       }
-    } else if (k.startsWith('shop-sign-')) {
-      // Hanging wooden shop signboard under the eave
-      pushInst(buckets, 'woodBox', new THREE.Vector3(cx, 1.02, cz + 0.58), new THREE.Vector3(0.48, 0.34, 0.1), 0, 0x7c4a24);
-      pushInst(buckets, 'flame', new THREE.Vector3(cx, 1.02, cz + 0.63), new THREE.Vector3(0.1, 0.1, 0.04), 0, 0xffdf73);
     } else if (k === 'market-stall') {
+      placeModel(h > 0.5 ? 'town/building_market_red.gltf' : 'town/building_market_yellow.gltf', cx, cz, { targetFootprint: 1.65 });
+      continue;
+    } else if (k === 'market-stall-legacy') {
       // Echoes-of-Wisdom striped-awning market stall with wooden counter & colorful produce
       const stripeA = h > 0.5 ? 0xe5484d : 0x3b82f6;
       const stripeB = 0xfff8e7;
@@ -312,6 +423,9 @@ export function buildDioramaWorld(level: LevelData): BuiltWorld {
       pushInst(buckets, 'woodCyl', new THREE.Vector3(cx + 0.2, 0.09, cz + 0.14), new THREE.Vector3(0.05, 0.16, 0.05), 0, 0xfef3c7);
       pushInst(buckets, 'foliage', new THREE.Vector3(cx + 0.2, 0.18, cz + 0.14), new THREE.Vector3(0.13, 0.09, 0.13), 0, 0xf97316);
     } else if (k === 'boulder') {
+      placeModel(h > 0.5 ? 'town/rock_single_A.gltf' : 'town/rock_single_B.gltf', cx, cz, { targetFootprint: 0.95, rotY: h * 6 });
+      continue;
+    } else if (k === 'boulder-legacy') {
       // Chunky mossy boulder
       pushInst(buckets, 'foliage', new THREE.Vector3(cx, 0.28, cz), new THREE.Vector3(0.42, 0.3, 0.38), h * 6, 0x8b95a5);
       pushInst(buckets, 'foliage', new THREE.Vector3(cx + 0.18, 0.2, cz + 0.14), new THREE.Vector3(0.24, 0.2, 0.24), h * 3, 0x737f91);
@@ -432,15 +546,23 @@ export function buildDioramaWorld(level: LevelData): BuiltWorld {
         pushInst(buckets, 'flame', new THREE.Vector3(cx, postH + 0.38, cz), new THREE.Vector3(0.12, 0.16, 0.12), 0, 0xfff3b0);
         torchPositions.push(new THREE.Vector3(cx, postH + 0.65, cz));
       }
-    } else if (k === 'fence-h' || k === 'fence-v' || k === 'palm-fence-h' || k === 'palm-fence-v' || k === 'rampart') {
+    } else if (k === 'fence-h' || k === 'fence-v') {
+      placeModel('town/fence_wood_straight.gltf', cx, cz, { targetFootprint: 1.02, rotY: k.endsWith('-v') ? Math.PI / 2 : 0 });
+    } else if (k === 'palm-fence-h' || k === 'palm-fence-v' || k === 'rampart') {
       const vert = k.endsWith('-v');
       pushInst(buckets, 'woodBox', new THREE.Vector3(cx, 0.34, cz), new THREE.Vector3(vert ? 0.16 : 0.96, 0.48, vert ? 0.96 : 0.16), 0, 0x9c6536);
       pushInst(buckets, 'woodCyl', new THREE.Vector3(cx, 0.38, cz), new THREE.Vector3(0.1, 0.58, 0.1), 0, 0x7a4b26);
-    } else if (k === 'barrel' || k === 'pottery' || k === 'basket' || k === 'spice-sacks' || k === 'tavern-stool') {
+    } else if (k === 'barrel') {
+      placeModel(level.town ? 'town/barrel.gltf' : 'dungeon/barrel_large.glb', cx, cz, { targetHeight: 0.68, rotY: h * 6 });
+    } else if (k === 'pottery' || k === 'basket' || k === 'spice-sacks' || k === 'tavern-stool') {
       const col = k === 'pottery' ? 0xd97757 : k === 'spice-sacks' ? 0xeab308 : 0x8f562b;
       pushInst(buckets, 'woodCyl', new THREE.Vector3(cx, 0.28, cz), new THREE.Vector3(0.26, 0.48, 0.26), 0, col);
       pushInst(buckets, 'stoneCyl', new THREE.Vector3(cx, 0.38, cz), new THREE.Vector3(0.28, 0.06, 0.28), 0, 0x475569);
-    } else if (k === 'crate' || k === 'hay-bale' || k === 'wood-pile' || k === 'anvil' || k === 'altar') {
+    } else if (k === 'crate') {
+      placeModel(level.town ? 'town/crate_B_big.gltf' : 'dungeon/crates_stacked.glb', cx, cz, { targetHeight: 0.72, rotY: h * 0.6 });
+    } else if (k === 'wood-pile') {
+      placeModel('town/resource_lumber.gltf', cx, cz, { targetFootprint: 1.05, rotY: h * 3 });
+    } else if (k === 'hay-bale' || k === 'anvil' || k === 'altar') {
       const col = k === 'hay-bale' ? 0xfacc15 : k === 'anvil' ? 0x475569 : k === 'altar' ? 0xcbd5e1 : 0xa16236;
       pushInst(buckets, 'woodBox', new THREE.Vector3(cx, 0.28, cz), new THREE.Vector3(0.56, 0.5, 0.56), h * 0.35, col);
     } else if (k === 'crystal' || k === 'sky-crystal' || k === 'icicle' || k === 'storm-orb' || k === 'void-rift') {
@@ -606,6 +728,7 @@ export function buildDioramaWorld(level: LevelData): BuiltWorld {
   // Suppress unused helper lint
   void getTerrainMaterial;
   void getToyMaterial;
+  void _ROOF_COLORS;
 
   return {
     group,

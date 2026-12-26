@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { EnemyId, HeroClassId } from '../core/types';
 import { getToyMaterial } from './palettes';
+import { Models, type CharacterAnimHandle } from './ModelLibrary';
 
 // Shared low-poly smooth geometries for crisp toy-diorama silhouettes
 const GEO = {
@@ -73,6 +74,7 @@ export interface HeroRig {
   hpBarFill: THREE.Mesh;
   classId: HeroClassId;
   hurtMatList: THREE.MeshPhysicalMaterial[];
+  animHandle?: CharacterAnimHandle;
 }
 
 const HERO_STYLES: Record<HeroClassId, {
@@ -102,6 +104,56 @@ function makeHpBar(y: number, fillColor = 0x4ade80): { group: THREE.Group; fill:
   group.add(bg, fill);
   group.visible = false;
   return { group, fill };
+}
+
+function heroGlbFor(classId: HeroClassId): string {
+  switch (classId) {
+    case 'vanguard':
+      return 'chars/Knight.glb';
+    case 'warden':
+      return 'chars/Rogue_Hooded.glb';
+    case 'arcanist':
+    case 'necromancer':
+    case 'druid':
+      return 'chars/Mage.glb';
+    case 'bard':
+      return 'chars/Rogue.glb';
+    default:
+      return 'chars/Barbarian.glb';
+  }
+}
+
+function enemyGlbFor(enemyId: EnemyId, isBoss: boolean): string {
+  if (
+    enemyId === 'grave_warden' ||
+    enemyId === 'ghost' ||
+    enemyId === 'frost_shade' ||
+    enemyId === 'storm_wisp' ||
+    enemyId.includes('mage') ||
+    enemyId.includes('lich') ||
+    enemyId.includes('wraith')
+  ) {
+    return 'chars/Skeleton_Mage.glb';
+  }
+  if (
+    enemyId === 'bone_archer' ||
+    enemyId === 'rime_archer' ||
+    enemyId === 'shadow_stalker' ||
+    enemyId.includes('archer') ||
+    enemyId.includes('stalker')
+  ) {
+    return 'chars/Skeleton_Rogue.glb';
+  }
+  if (
+    enemyId === 'imp' ||
+    enemyId === 'spore_imp' ||
+    enemyId === 'plague_ooze' ||
+    enemyId.includes('hound') ||
+    enemyId.includes('minion')
+  ) {
+    return 'chars/Skeleton_Minion.glb';
+  }
+  return isBoss ? 'chars/Skeleton_Mage.glb' : 'chars/Skeleton_Warrior.glb';
 }
 
 export function createHeroFigurine(classId: HeroClassId, isSummon = false): HeroRig {
@@ -401,7 +453,7 @@ export function createHeroFigurine(classId: HeroClassId, isSummon = false): Hero
 
   if (isSummon) group.scale.setScalar(0.84);
 
-  return {
+  const rig: HeroRig = {
     group,
     bodyGroup,
     leftFoot,
@@ -414,6 +466,17 @@ export function createHeroFigurine(classId: HeroClassId, isSummon = false): Hero
     classId,
     hurtMatList: [tunicMat],
   };
+  const procHolder = new THREE.Group();
+  while (bodyGroup.children.length > 0) procHolder.add(bodyGroup.children[0]);
+  bodyGroup.add(procHolder);
+  Models.attachCharacter(bodyGroup, heroGlbFor(classId), {
+    targetHeight: isSummon ? 0.92 : 1.2,
+    hideOnLoad: procHolder,
+    onReady: (handle) => {
+      rig.animHandle = handle;
+    },
+  });
+  return rig;
 }
 
 export interface EnemyRig {
@@ -425,6 +488,7 @@ export interface EnemyRig {
   isBoss: boolean;
   isFloater: boolean;
   enemyId: EnemyId;
+  animHandle?: CharacterAnimHandle;
 }
 
 function enemyPalette(id: EnemyId): {
@@ -613,19 +677,61 @@ export function createEnemyFigurine(enemyId: EnemyId, isBoss: boolean, isDummy =
 
     // Distinct per-archetype silhouette accessories & weapons
     if (pal.archetype === 'skel') {
-      // Shoulder pauldrons + skeletal bow or broadsword
+      // Shoulder pauldrons + distinct weapon (curved bow + quiver for archers, soul scythe for Grave Warden, broadsword for grunts)
       for (const s of [-1, 1]) {
         const pauld = new THREE.Mesh(GEO.sphereLow, accentMat);
-        pauld.scale.set(0.11, 0.09, 0.11);
+        pauld.scale.set(0.12, 0.09, 0.12);
         pauld.position.set(s * 0.26, 0.5, 0);
         bodyGroup.add(pauld);
       }
-      const blade = new THREE.Mesh(GEO.box, accentMat);
-      blade.scale.set(0.06, 0.52, 0.1);
-      blade.position.set(0.32, 0.46, 0.18);
-      blade.rotation.x = 0.4;
-      blade.castShadow = true;
-      bodyGroup.add(blade);
+      if (enemyId === 'bone_archer' || enemyId === 'rime_archer') {
+        const bowMat = getToyMaterial(enemyId === 'rime_archer' ? 0x7dd3fc : 0xb45309, { roughness: 0.35, clearcoat: 0.4 });
+        const bowArc = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.032, 6, 14, Math.PI), bowMat);
+        bowArc.position.set(0.28, 0.48, 0.18);
+        bowArc.rotation.y = Math.PI / 2;
+        bowArc.rotation.z = -Math.PI / 2;
+        bodyGroup.add(bowArc);
+        const quiver = new THREE.Mesh(GEO.cyl, getToyMaterial(0x78350f, { roughness: 0.45 }));
+        quiver.scale.set(0.07, 0.32, 0.07);
+        quiver.position.set(-0.14, 0.52, -0.22);
+        quiver.rotation.z = 0.28;
+        bodyGroup.add(quiver);
+      } else if (enemyId === 'grave_warden') {
+        // Dungeon 1 Boss: Royal violet tattered cloak, glowing soul-core chest, oversized soul-scythe!
+        const cloak = new THREE.Mesh(GEO.cone, getToyMaterial(0x4c1d95, { roughness: 0.5, clearcoat: 0.25 }));
+        cloak.scale.set(0.42, 0.68, 0.24);
+        cloak.position.set(0, 0.38, -0.18);
+        cloak.castShadow = true;
+        bodyGroup.add(cloak);
+        const soulGem = new THREE.Mesh(
+          GEO.octa,
+          getToyMaterial(0x34d399, { roughness: 0.12, emissive: 0x10b981, emissiveIntensity: 1.1, clearcoat: 0.9 })
+        );
+        soulGem.scale.set(0.11, 0.16, 0.08);
+        soulGem.position.set(0, 0.44, 0.23);
+        bodyGroup.add(soulGem);
+        const scytheShaft = new THREE.Mesh(GEO.cyl, getToyMaterial(0x334155, { roughness: 0.3, metalness: 0.5 }));
+        scytheShaft.scale.set(0.04, 1.08, 0.04);
+        scytheShaft.position.set(0.36, 0.54, 0.18);
+        scytheShaft.rotation.x = 0.22;
+        scytheShaft.castShadow = true;
+        bodyGroup.add(scytheShaft);
+        const scytheBlade = new THREE.Mesh(
+          new THREE.TorusGeometry(0.28, 0.045, 6, 14, Math.PI * 0.72),
+          getToyMaterial(0x6ee7b7, { roughness: 0.15, metalness: 0.6, emissive: 0x34d399, emissiveIntensity: 0.9 })
+        );
+        scytheBlade.position.set(0.24, 0.96, 0.34);
+        scytheBlade.rotation.y = Math.PI / 2;
+        scytheBlade.rotation.z = 0.45;
+        bodyGroup.add(scytheBlade);
+      } else {
+        const blade = new THREE.Mesh(GEO.box, accentMat);
+        blade.scale.set(0.06, 0.52, 0.1);
+        blade.position.set(0.32, 0.46, 0.18);
+        blade.rotation.x = 0.4;
+        blade.castShadow = true;
+        bodyGroup.add(blade);
+      }
     } else if (pal.archetype === 'imp') {
       // Leathery bat wings on back + fiery trident
       const wingMat = getToyMaterial(0x7f1d1d, { roughness: 0.4, clearcoat: 0.3 });
@@ -696,7 +802,18 @@ export function createEnemyFigurine(enemyId: EnemyId, isBoss: boolean, isDummy =
   if (isBoss) hp.group.visible = true;
   group.add(hp.group);
 
-  return { group, bodyGroup, hpBarGroup: hp.group, hpBarFill: hp.fill, bossRing, isBoss, isFloater, enemyId };
+  const rig: EnemyRig = { group, bodyGroup, hpBarGroup: hp.group, hpBarFill: hp.fill, bossRing, isBoss, isFloater, enemyId };
+  const procHolder = new THREE.Group();
+  while (bodyGroup.children.length > 0) procHolder.add(bodyGroup.children[0]);
+  bodyGroup.add(procHolder);
+  Models.attachCharacter(bodyGroup, enemyGlbFor(enemyId, isBoss), {
+    targetHeight: isBoss ? 1.28 : 1.06,
+    hideOnLoad: procHolder,
+    onReady: (handle) => {
+      rig.animHandle = handle;
+    },
+  });
+  return rig;
 }
 
 export function createNpcFigurine(kind: 'merchant' | 'townsfolk' | 'bird' | 'butterfly' | 'wisp', variant: number): THREE.Group {
@@ -878,6 +995,16 @@ export function createNpcFigurine(kind: 'merchant' | 'townsfolk' | 'bird' | 'but
   cue.position.set(0, 1.38, 0);
   g.add(cue);
 
+  if (kind === 'merchant' || kind === 'townsfolk') {
+    const npcModels = ['chars/Rogue.glb', 'chars/Mage.glb', 'chars/Knight.glb', 'chars/Barbarian.glb', 'chars/Rogue_Hooded.glb'];
+    const procHolder = new THREE.Group();
+    while (g.children.length > 1) procHolder.add(g.children[1]);
+    g.add(procHolder);
+    Models.attachCharacter(g, npcModels[Math.abs(variant) % npcModels.length], {
+      targetHeight: 1.08,
+      hideOnLoad: procHolder,
+    });
+  }
   return g;
 }
 
@@ -920,7 +1047,28 @@ export function createChestMesh(locked: boolean): ChestRig {
     strap.position.set(x, 0.06, 0.24);
     lidPivot.add(strap);
   }
+  // Gleaming treasure hoard visible when lid opens
+  const goldMat = getToyMaterial(0xffd24a, { roughness: 0.18, metalness: 0.75, clearcoat: 0.9, emissive: 0xd97706, emissiveIntensity: 0.35 });
+  const hoard = new THREE.Mesh(GEO.sphereLow, goldMat);
+  hoard.scale.set(0.28, 0.12, 0.2);
+  hoard.position.set(0, 0.36, 0);
+  group.add(hoard);
+  const gemMat = getToyMaterial(0x38bdf8, { roughness: 0.12, emissive: 0x38bdf8, emissiveIntensity: 0.85 });
+  const gem = new THREE.Mesh(GEO.octa, gemMat);
+  gem.scale.set(0.08, 0.11, 0.08);
+  gem.position.set(0.11, 0.42, 0.03);
+  group.add(gem);
+
   group.add(lidPivot);
+  const chestProc = new THREE.Group();
+  for (const ch of [...group.children]) {
+    if (ch !== lidPivot && ch !== group.children[0]) chestProc.add(ch);
+  }
+  group.add(chestProc);
+  Models.attachStatic(group, locked ? 'dungeon/chest.glb' : 'dungeon/chest_gold.glb', {
+    targetFootprint: 0.92,
+    hideOnLoad: chestProc,
+  });
   return { group, lidPivot, opened: false };
 }
 
@@ -983,42 +1131,245 @@ export function createGeneratorMesh(): { group: THREE.Group; ring: THREE.Mesh; c
   return { group, ring, core, hpBarGroup: hp.group, hpBarFill: hp.fill };
 }
 
-export function createPortalMesh(): { group: THREE.Group; swirl: THREE.Mesh } {
+function makePortalSignTexture(title: string, accentHex: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 384;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d')!;
+  const hexStr = '#' + accentHex.toString(16).padStart(6, '0');
+  // Rounded warm walnut storybook plaque with gold border
+  ctx.fillStyle = 'rgba(34, 22, 14, 0.90)';
+  ctx.beginPath();
+  ctx.roundRect(8, 10, 368, 76, 18);
+  ctx.fill();
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = hexStr;
+  ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#ffd98a';
+  ctx.beginPath();
+  ctx.roundRect(14, 16, 356, 64, 13);
+  ctx.stroke();
+  ctx.font = 'bold 28px Georgia, "Trebuchet MS", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff5dc';
+  ctx.shadowColor = 'rgba(0,0,0,0.85)';
+  ctx.shadowBlur = 4;
+  ctx.fillText(title.slice(0, 24), 192, 50);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createPortalMesh(
+  colorHex = 0xa855f7,
+  plaqueText = '',
+): { group: THREE.Group; swirl: THREE.Mesh; beacon: THREE.Mesh; outerRing: THREE.Mesh } {
   const group = new THREE.Group();
-  const archMat = getToyMaterial(0x94a3b8, { roughness: 0.45, clearcoat: 0.3 });
-  const arch = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.12, 8, 18, Math.PI), archMat);
-  arch.position.y = 0.52;
+  const stoneMat = getToyMaterial(0x9aa7b8, { roughness: 0.44, clearcoat: 0.25 });
+  const trimMat = getToyMaterial(0xcbd5e1, { roughness: 0.36, clearcoat: 0.35 });
+  const glowMat = getToyMaterial(colorHex, {
+    roughness: 0.14,
+    emissive: colorHex,
+    emissiveIntensity: 1.05,
+    clearcoat: 0.9,
+  });
+
+  // Stepped circular stone dais
+  const dais = new THREE.Mesh(GEO.cyl, stoneMat);
+  dais.scale.set(0.86, 0.12, 0.56);
+  dais.position.y = 0.06;
+  dais.receiveShadow = true;
+  dais.castShadow = true;
+  group.add(dais);
+
+  // Twin carved pillars with plinths & glowing crystal sconces
+  for (const s of [-1, 1]) {
+    const plinth = new THREE.Mesh(GEO.box, trimMat);
+    plinth.scale.set(0.28, 0.18, 0.28);
+    plinth.position.set(s * 0.66, 0.18, 0);
+    plinth.castShadow = true;
+    group.add(plinth);
+
+    const col = new THREE.Mesh(GEO.cyl, stoneMat);
+    col.scale.set(0.14, 0.72, 0.14);
+    col.position.set(s * 0.66, 0.56, 0);
+    col.castShadow = true;
+    group.add(col);
+
+    const sconce = new THREE.Mesh(GEO.octa, glowMat);
+    sconce.scale.set(0.09, 0.14, 0.09);
+    sconce.position.set(s * 0.66, 0.96, 0.12);
+    group.add(sconce);
+  }
+
+  // Grand arched keystone gateway
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.135, 10, 22, Math.PI), stoneMat);
+  arch.position.y = 0.88;
   arch.castShadow = true;
   group.add(arch);
 
-  for (const s of [-1, 1]) {
-    const col = new THREE.Mesh(GEO.cyl, archMat);
-    col.scale.set(0.14, 0.56, 0.14);
-    col.position.set(s * 0.62, 0.28, 0);
-    col.castShadow = true;
-    group.add(col);
+  const keystone = new THREE.Mesh(GEO.box, trimMat);
+  keystone.scale.set(0.24, 0.26, 0.3);
+  keystone.position.set(0, 1.56, 0);
+  keystone.castShadow = true;
+  group.add(keystone);
+
+  // Floating diamond crystal beacon at the apex
+  const beacon = new THREE.Mesh(GEO.octa, glowMat);
+  beacon.scale.set(0.14, 0.24, 0.14);
+  beacon.position.set(0, 1.88, 0);
+  group.add(beacon);
+
+  // Glowing inner energy ring
+  const outerRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.52, 0.045, 8, 24),
+    glowMat
+  );
+  outerRing.position.y = 0.84;
+  group.add(outerRing);
+
+  // Swirling portal vortex core
+  const swirl = new THREE.Mesh(
+    new THREE.CircleGeometry(0.5, 24),
+    new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.76, side: THREE.DoubleSide })
+  );
+  swirl.position.y = 0.84;
+  group.add(swirl);
+
+  // Ground arcane glow pool
+  const pool = new THREE.Mesh(
+    new THREE.RingGeometry(0.32, 0.82, 24),
+    new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+  );
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.y = 0.13;
+  group.add(pool);
+
+  // Crisp 3D floating realm plaque hovering above the crystal beacon
+  if (plaqueText) {
+    const tex = makePortalSignTexture(plaqueText, colorHex);
+    const spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(spriteMat);
+    sprite.scale.set(2.3, 0.58, 1);
+    sprite.position.set(0, 2.38, 0);
+    sprite.renderOrder = 20;
+    group.add(sprite);
   }
 
-  const swirl = new THREE.Mesh(
-    new THREE.CircleGeometry(0.54, 20),
-    new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
-  );
-  swirl.position.y = 0.62;
-  group.add(swirl);
-  return { group, swirl };
+  return { group, swirl, beacon, outerRing };
 }
 
 export function createLockedDoorMesh(): THREE.Group {
   const g = new THREE.Group();
-  const wood = new THREE.Mesh(GEO.box, getToyMaterial(0x7c4a26, { roughness: 0.45, clearcoat: 0.3 }));
-  wood.scale.set(0.96, 1.15, 0.36);
-  wood.position.y = 0.58;
+  const stoneMat = getToyMaterial(0x64748b, { roughness: 0.48, clearcoat: 0.25 });
+  const woodMat = getToyMaterial(0x6d3f20, { roughness: 0.44, clearcoat: 0.3 });
+  const ironMat = getToyMaterial(0x334155, { roughness: 0.3, metalness: 0.7, clearcoat: 0.5 });
+  const goldMat = getToyMaterial(0xffd24a, { roughness: 0.2, metalness: 0.75, clearcoat: 0.85, emissive: 0xd97706, emissiveIntensity: 0.45 });
+
+  // Stone jambs & lintel
+  for (const s of [-1, 1]) {
+    const jamb = new THREE.Mesh(GEO.box, stoneMat);
+    jamb.scale.set(0.18, 1.32, 0.5);
+    jamb.position.set(s * 0.44, 0.66, 0);
+    jamb.castShadow = true;
+    g.add(jamb);
+  }
+  const lintel = new THREE.Mesh(GEO.box, stoneMat);
+  lintel.scale.set(1.06, 0.2, 0.52);
+  lintel.position.set(0, 1.3, 0);
+  lintel.castShadow = true;
+  g.add(lintel);
+
+  // Heavy oak door panel + iron cross-straps
+  const wood = new THREE.Mesh(GEO.box, woodMat);
+  wood.scale.set(0.84, 1.18, 0.32);
+  wood.position.y = 0.6;
   wood.castShadow = true;
   g.add(wood);
-  const lock = new THREE.Mesh(GEO.box, getToyMaterial(0xfbbf24, { roughness: 0.22, metalness: 0.65, clearcoat: 0.7 }));
-  lock.scale.set(0.24, 0.26, 0.42);
-  lock.position.y = 0.58;
-  g.add(lock);
+
+  for (const hy of [0.3, 0.92]) {
+    const strap = new THREE.Mesh(GEO.box, ironMat);
+    strap.scale.set(0.86, 0.09, 0.36);
+    strap.position.set(0, hy, 0);
+    g.add(strap);
+  }
+
+  // Oversized glowing golden boss-key padlock
+  const padlock = new THREE.Mesh(GEO.box, goldMat);
+  padlock.scale.set(0.28, 0.3, 0.42);
+  padlock.position.set(0, 0.6, 0);
+  g.add(padlock);
+  const shackle = new THREE.Mesh(GEO.torus, goldMat);
+  shackle.scale.setScalar(0.12);
+  shackle.position.set(0, 0.78, 0);
+  g.add(shackle);
+  return g;
+}
+
+export function createBreakableMesh(kind: 'barrel' | 'crate' | 'urn'): THREE.Group {
+  const g = new THREE.Group();
+  g.add(makeShadowDisc(0.75));
+  if (kind === 'barrel') {
+    const wood = getToyMaterial(0x9a5b2c, { roughness: 0.44, clearcoat: 0.3 });
+    const band = getToyMaterial(0x475569, { roughness: 0.3, metalness: 0.65 });
+    const body = new THREE.Mesh(GEO.cyl, wood);
+    body.scale.set(0.32, 0.62, 0.32);
+    body.position.y = 0.31;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    g.add(body);
+    for (const hy of [0.18, 0.44]) {
+      const hoop = new THREE.Mesh(GEO.cyl, band);
+      hoop.scale.set(0.34, 0.06, 0.34);
+      hoop.position.y = hy;
+      g.add(hoop);
+    }
+  } else if (kind === 'urn') {
+    const clay = getToyMaterial(0xc87d55, { roughness: 0.34, clearcoat: 0.55 });
+    const gold = getToyMaterial(0xfbbf24, { roughness: 0.25, metalness: 0.65 });
+    const belly = new THREE.Mesh(GEO.sphere, clay);
+    belly.scale.set(0.28, 0.34, 0.28);
+    belly.position.y = 0.32;
+    belly.castShadow = true;
+    g.add(belly);
+    const neck = new THREE.Mesh(GEO.cyl, clay);
+    neck.scale.set(0.14, 0.22, 0.14);
+    neck.position.y = 0.62;
+    g.add(neck);
+    const rim = new THREE.Mesh(GEO.torus, gold);
+    rim.rotation.x = Math.PI / 2;
+    rim.scale.setScalar(0.14);
+    rim.position.y = 0.72;
+    g.add(rim);
+  } else {
+    const wood = getToyMaterial(0xb0723b, { roughness: 0.46, clearcoat: 0.28 });
+    const frame = getToyMaterial(0x7c4a24, { roughness: 0.48 });
+    const box = new THREE.Mesh(GEO.box, wood);
+    box.scale.set(0.58, 0.56, 0.58);
+    box.position.y = 0.28;
+    box.castShadow = true;
+    box.receiveShadow = true;
+    g.add(box);
+    const cross = new THREE.Mesh(GEO.box, frame);
+    cross.scale.set(0.62, 0.1, 0.62);
+    cross.position.y = 0.28;
+    g.add(cross);
+  }
+  const brkGlb =
+    kind === 'barrel'
+      ? 'dungeon/barrel_large.glb'
+      : kind === 'urn'
+        ? 'dungeon/keg_decorated.glb'
+        : 'dungeon/box_small_decorated.glb';
+  const brkProc = new THREE.Group();
+  while (g.children.length > 1) brkProc.add(g.children[1]);
+  g.add(brkProc);
+  Models.attachStatic(g, brkGlb, {
+    targetHeight: 0.72,
+    hideOnLoad: brkProc,
+  });
   return g;
 }
 
@@ -1062,12 +1413,31 @@ export function createPickupMesh(kind: 'coin' | 'food' | 'potion' | 'key' | 'ite
     shaft.position.set(0, 0.32, 0);
     g.add(shaft);
   } else {
-    // Glowing loot gem
     const gem = new THREE.Mesh(GEO.octa, getToyMaterial(0xc084fc, { roughness: 0.12, clearcoat: 0.95, emissive: 0xa855f7, emissiveIntensity: 0.65 }));
     gem.scale.set(0.2, 0.28, 0.2);
     gem.position.y = 0.42;
     gem.castShadow = true;
     g.add(gem);
+  }
+  const pickupGlb =
+    kind === 'coin'
+      ? 'dungeon/coin_stack_medium.glb'
+      : kind === 'potion'
+        ? 'dungeon/bottle_A_labeled_green.glb'
+        : kind === 'key'
+          ? 'dungeon/key.glb'
+          : kind === 'food'
+            ? 'dungeon/plate_food_A.glb'
+            : null;
+  if (pickupGlb) {
+    const ph = new THREE.Group();
+    while (g.children.length > 1) ph.add(g.children[1]);
+    g.add(ph);
+    Models.attachStatic(g, pickupGlb, {
+      targetHeight: kind === 'key' ? 0.56 : 0.46,
+      offsetY: 0.14,
+      hideOnLoad: ph,
+    });
   }
   return g;
 }

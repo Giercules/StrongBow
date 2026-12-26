@@ -209,6 +209,35 @@ export function buildTown(): LevelData {
   deco(46, 32, 'town-bush');
   deco(56, 33, 'tavern-stool');
 
+  // =================== OUTER VILLAGE LANDMARKS (ZERO BARE CORNERS!) ===================
+  // Northwest Windmill & Farmstead
+  house(7, 8, 12, 13, 'teak', { signGlyph: 'windmill' });
+  deco(14, 10, 'cart'); deco(14, 12, 'hay-bale'); deco(8, 15, 'crop-row'); deco(11, 15, 'crop-row');
+  deco(15, 8, 'lamp-post');
+
+  // Northeast Lumbermill & Watchtower
+  house(58, 8, 64, 13, 'red', { signGlyph: 'lumbermill' });
+  deco(56, 10, 'wood-pile'); deco(56, 12, 'wood-pile'); deco(60, 15, 'barrel'); deco(63, 15, 'crate');
+  house(60, 15, 64, 19, 'blue', { signGlyph: 'watchtower' });
+
+  // Southwest Hearthrun Watermill & Well Park
+  house(7, 37, 13, 42, 'blue', { signGlyph: 'watermill' });
+  deco(15, 39, 'well'); deco(15, 41, 'barrel'); deco(10, 43, 'boulder'); deco(12, 43, 'reeds');
+
+  // Southeast Archery Range & Merchant Camp
+  house(58, 37, 64, 42, 'red', { signGlyph: 'archery' });
+  deco(56, 39, 'tent'); deco(56, 41, 'weapon-rack'); deco(60, 43, 'banner'); deco(62, 43, 'lamp-post');
+
+  // Extra Plaza & Shopfront Landmarks (Town Well, Lanterns, Banners, Boulders)
+  deco(27, 35, 'well');
+  deco(45, 35, 'tent');
+  deco(30, 22, 'weapon-rack');
+  deco(42, 22, 'weapon-rack');
+  deco(20, 43, 'boulder');
+  deco(50, 43, 'boulder');
+  deco(34, 43, 'reeds');
+  deco(38, 43, 'reeds');
+
   // =================== COZY SIDE & COMMONS COTTAGES ===================
   house(7, 22, 13, 27, 'blue', { chimneyAt: 'left' });
   deco(8, 28, 'crop-row'); deco(11, 28, 'flower-bed');
@@ -307,6 +336,13 @@ export function buildTown(): LevelData {
   };
   court(11, 0); // High Court (Realms I–V) — easy stroll north past the Guild
   court(59, 5); // Deep Court (Realms VI–X) — across the lantern bridge to the south
+  // High Court & Deep Court flanking watchtowers & banners
+  house(16, 8, 19, 12, 'blue', { signGlyph: 'watchtower' });
+  house(53, 8, 56, 12, 'blue', { signGlyph: 'watchtower' });
+  house(15, 57, 19, 61, 'blue', { signGlyph: 'watchtower' });
+  house(53, 57, 57, 61, 'blue', { signGlyph: 'watchtower' });
+  deco(34, 15, 'lamp-post'); deco(38, 15, 'lamp-post');
+  deco(34, 55, 'lamp-post'); deco(38, 55, 'lamp-post');
 
   // =================== PLAYER SPAWN — RIGHT IN THE VILLAGE SQUARE! ===================
   spawns.push({ kind: 'playerStart', x: cx, y: 35 });
