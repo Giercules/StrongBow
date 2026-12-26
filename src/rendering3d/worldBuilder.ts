@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Tile } from '../core/constants';
 import type { LevelData, ThemeId } from '../core/types';
 import { DIORAMA_THEMES, getGroundBumpTexture, getTerrainMaterial, getToyMaterial } from './palettes';
+import { buildMapScenery } from './SceneryBuilder';
 
 export interface BuiltWorld {
   group: THREE.Group;
@@ -9,6 +10,8 @@ export interface BuiltWorld {
   lavaMeshes: THREE.Mesh[];
   flameMeshes: THREE.Mesh[];
   torchPositions: THREE.Vector3[];
+  /** Per-frame tick for decorative scenery animation (smoke, sparks, motes). */
+  updateScenery?: (t: number) => void;
   dispose: () => void;
 }
 
@@ -428,6 +431,11 @@ export function buildDioramaWorld(level: LevelData): BuiltWorld {
     disposables.push(lGeo, lMat, lInst);
   }
 
+  // Decorative Echoes-of-Wisdom background scenery (no collision / gameplay impact)
+  const scenery = buildMapScenery(level);
+  group.add(scenery.group);
+  for (const tp of scenery.torchPositions) torchPositions.push(tp);
+
   // Suppress unused helper lint
   void getTerrainMaterial;
   void getToyMaterial;
@@ -438,8 +446,10 @@ export function buildDioramaWorld(level: LevelData): BuiltWorld {
     lavaMeshes,
     flameMeshes,
     torchPositions,
+    updateScenery: scenery.update,
     dispose: () => {
       for (const d of disposables) d.dispose();
+      scenery.dispose();
     },
   };
 }

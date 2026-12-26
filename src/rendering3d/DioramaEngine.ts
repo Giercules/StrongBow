@@ -565,6 +565,7 @@ export class DioramaEngine {
       for (const l of this.builtWorld.lavaMeshes) {
         l.position.y = Math.sin(t * 3.1) * 0.022;
       }
+      this.builtWorld.updateScenery?.(t);
     }
 
     // 2. Sync Heroes
