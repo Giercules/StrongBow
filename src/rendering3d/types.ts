@@ -35,6 +35,7 @@ export interface DioramaEnemyState {
   maxHp: number;
   scale: number;
   hurtFlash?: boolean;
+  isDummy?: boolean;
 }
 
 export interface DioramaGeneratorState {

@@ -438,7 +438,22 @@ export class DioramaEngine {
         ff.position.x += Math.sin(t * 0.7 + i * 2) * 0.004;
       }
 
-      this.renderer.render(this.scene, this.camera);
+      // Animate expanding 3D spell/crit ground rings
+    for (let i = this.activeRings.length - 1; i >= 0; i--) {
+      const r = this.activeRings[i];
+      r.life -= 0.016;
+      if (r.life <= 0) {
+        this.entityGroup.remove(r.mesh);
+        r.mesh.geometry.dispose();
+        (r.mesh.material as THREE.Material).dispose();
+        this.activeRings.splice(i, 1);
+      } else {
+        const prog = 1 - r.life / r.maxLife;
+        r.mesh.scale.setScalar(0.25 + prog * r.maxScale);
+        (r.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - prog) * 0.85;
+      }
+    }
+    this.renderer.render(this.scene, this.camera);
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
@@ -489,6 +504,34 @@ export class DioramaEngine {
     this.groundZones.clear();
     this.particles = [];
     for (const pl of this.torchLights) pl.intensity = 0;
+  }
+
+  private activeRings: { mesh: THREE.Mesh; life: number; maxLife: number; maxScale: number }[] = [];
+
+  /** Project a 2D game-world coordinate (px) + 3D elevation (tiles) into Phaser logical screen coordinates. */
+  public projectWorldToScreen(worldX: number, worldY: number, elevationY = 1.25): { x: number; y: number } {
+    const v = new THREE.Vector3(worldX / TILE_SIZE, elevationY, worldY / TILE_SIZE);
+    v.project(this.camera);
+    const sx = ((v.x + 1) * 0.5) * PLAY_AREA_WIDTH;
+    const sy = ((1 - v.y) * 0.5) * GAME_HEIGHT;
+    return { x: sx, y: sy };
+  }
+
+  /** Public 3D particle burst for spells, arrows, sword slashes, crits, and dummy hits. */
+  public spawnSpellBurst(worldX: number, worldY: number, color: number, count = 10, speed = 3.0): void {
+    this.spawnBurst(worldX / TILE_SIZE, 0.55, worldY / TILE_SIZE, color, count, speed);
+  }
+
+  /** Expanding glowing 3D ground shockwave ring for spells, crits, and AoE casts. */
+  public spawnRing(worldX: number, worldY: number, radiusTiles = 1.5, color = 0xffd24a): void {
+    const geo = new THREE.RingGeometry(0.65, 1.0, 24);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(worldX / TILE_SIZE, 0.08, worldY / TILE_SIZE);
+    mesh.scale.setScalar(0.2);
+    this.entityGroup.add(mesh);
+    this.activeRings.push({ mesh, life: 0.36, maxLife: 0.36, maxScale: radiusTiles });
   }
 
   private spawnBurst(x: number, y: number, z: number, color: number, count = 6, speed = 2.4): void {
@@ -603,8 +646,11 @@ export class DioramaEngine {
         rig.bodyGroup.position.y = Math.abs(Math.sin(phase)) * 0.12;
         rig.leftFoot.position.z = Math.sin(phase) * 0.12;
         rig.rightFoot.position.z = -Math.sin(phase) * 0.12;
-        // Lean forward cleanly during sprint/dash
+        // Lean forward cleanly during sprint/dash + puff dust motes
         rig.bodyGroup.rotation.x = speed > 200 ? 0.34 : 0.09;
+        if (speed > 200 && Math.random() < 0.35) {
+          this.spawnBurst(wx, 0.12, wz, 0xfef3c7, 2, 1.2);
+        }
       } else {
         rig.bodyGroup.position.y = Math.sin(t * 3.2) * 0.025;
         rig.leftFoot.position.z *= 0.8;
@@ -653,7 +699,7 @@ export class DioramaEngine {
       let rig = this.enemies.get(e.id);
       if (!rig || rig.enemyId !== e.enemyId) {
         if (rig) this.entityGroup.remove(rig.group);
-        rig = createEnemyFigurine(e.enemyId, e.isBoss);
+        rig = createEnemyFigurine(e.enemyId, e.isBoss, !!e.isDummy);
         this.enemies.set(e.id, rig);
         this.entityGroup.add(rig.group);
       }
@@ -668,11 +714,13 @@ export class DioramaEngine {
         : Math.abs(Math.sin(t * 10 + wx)) * (Math.hypot(e.vx, e.vy) > 5 ? 0.1 : 0.02);
       const baseS = e.isBoss ? 1.65 : 0.96;
       if (e.hurtFlash) {
-        rig.bodyGroup.scale.set(baseS * 1.24, baseS * 0.78, baseS * 1.24);
+        rig.bodyGroup.scale.set(baseS * 1.26, baseS * 0.76, baseS * 1.26);
+        rig.bodyGroup.rotation.z = Math.sin(t * 48) * (e.isDummy ? 0.28 : 0.14);
       } else {
         rig.bodyGroup.scale.x += (baseS - rig.bodyGroup.scale.x) * 0.25;
         rig.bodyGroup.scale.y += (baseS - rig.bodyGroup.scale.y) * 0.25;
         rig.bodyGroup.scale.z += (baseS - rig.bodyGroup.scale.z) * 0.25;
+        rig.bodyGroup.rotation.z *= 0.8;
       }
 
       if (rig.bossRing) {

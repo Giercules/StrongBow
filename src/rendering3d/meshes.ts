@@ -162,8 +162,21 @@ export function createHeroFigurine(classId: HeroClassId, isSummon = false): Hero
   collar.position.set(0, 0.52, 0);
   bodyGroup.add(collar);
 
-  // Subtle golden ground halo ring so the player always pops in combat
-  if (!isSummon) {
+  // Glowing spectral aura ring + floating crystal for Pets / Summons, golden halo for Heroes
+  if (isSummon) {
+    const petHalo = new THREE.Mesh(
+      GEO.torus,
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 }),
+    );
+    petHalo.rotation.x = Math.PI / 2;
+    petHalo.scale.set(0.42, 0.42, 0.12);
+    petHalo.position.y = 0.03;
+    group.add(petHalo);
+    const petGem = new THREE.Mesh(GEO.octa, new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
+    petGem.scale.set(0.09, 0.14, 0.09);
+    petGem.position.set(0, 1.28, 0);
+    bodyGroup.add(petGem);
+  } else {
     const halo = new THREE.Mesh(
       GEO.torus,
       new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.42 }),
@@ -440,7 +453,64 @@ function enemyPalette(id: EnemyId): {
   return { body, head: body, accent: 0xf59e0b, eye: 0xfef08a, archetype: 'brute' };
 }
 
-export function createEnemyFigurine(enemyId: EnemyId, isBoss: boolean): EnemyRig {
+export function createEnemyFigurine(enemyId: EnemyId, isBoss: boolean, isDummy = false): EnemyRig {
+  if (isDummy) {
+    const group = new THREE.Group();
+    group.add(makeShadowDisc(1.05));
+    const bodyGroup = new THREE.Group();
+    group.add(bodyGroup);
+    const woodMat = getToyMaterial(0x8c5630, { roughness: 0.48, clearcoat: 0.25 });
+    const strawMat = getToyMaterial(0xeab656, { roughness: 0.55, clearcoat: 0.2 });
+    const redMat = getToyMaterial(0xef4444, { roughness: 0.35, clearcoat: 0.4 });
+    const whiteMat = getToyMaterial(0xfffbeb, { roughness: 0.35, clearcoat: 0.4 });
+
+    const baseA = new THREE.Mesh(GEO.box, woodMat);
+    baseA.scale.set(0.66, 0.08, 0.14);
+    baseA.position.y = 0.05;
+    const baseB = new THREE.Mesh(GEO.box, woodMat);
+    baseB.scale.set(0.14, 0.08, 0.66);
+    baseB.position.y = 0.05;
+    const post = new THREE.Mesh(GEO.cyl, woodMat);
+    post.scale.set(0.08, 1.05, 0.08);
+    post.position.y = 0.52;
+    post.castShadow = true;
+    bodyGroup.add(baseA, baseB, post);
+
+    const torso = new THREE.Mesh(GEO.cyl, strawMat);
+    torso.scale.set(0.28, 0.48, 0.24);
+    torso.position.y = 0.58;
+    torso.castShadow = true;
+    const arms = new THREE.Mesh(GEO.cyl, woodMat);
+    arms.rotation.z = Math.PI / 2;
+    arms.scale.set(0.055, 0.86, 0.055);
+    arms.position.y = 0.68;
+    arms.castShadow = true;
+    bodyGroup.add(torso, arms);
+
+    const ringOuter = new THREE.Mesh(GEO.cyl, redMat);
+    ringOuter.rotation.x = Math.PI / 2;
+    ringOuter.scale.set(0.22, 0.04, 0.22);
+    ringOuter.position.set(0, 0.58, 0.23);
+    const ringMid = new THREE.Mesh(GEO.cyl, whiteMat);
+    ringMid.rotation.x = Math.PI / 2;
+    ringMid.scale.set(0.14, 0.05, 0.14);
+    ringMid.position.set(0, 0.58, 0.24);
+    const bull = new THREE.Mesh(GEO.cyl, redMat);
+    bull.rotation.x = Math.PI / 2;
+    bull.scale.set(0.06, 0.06, 0.06);
+    bull.position.set(0, 0.58, 0.25);
+    bodyGroup.add(ringOuter, ringMid, bull);
+
+    const head = new THREE.Mesh(GEO.sphere, strawMat);
+    head.scale.set(0.22, 0.24, 0.22);
+    head.position.y = 0.98;
+    head.castShadow = true;
+    bodyGroup.add(head);
+
+    const hp = makeHpBar(1.38, 0xfbbf24);
+    group.add(hp.group);
+    return { group, bodyGroup, hpBarGroup: hp.group, hpBarFill: hp.fill, isBoss: false, isFloater: false, enemyId };
+  }
   const pal = enemyPalette(enemyId);
   const group = new THREE.Group();
   const baseScale = isBoss ? 1.55 : 0.96;
