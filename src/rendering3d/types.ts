@@ -92,6 +92,20 @@ export interface DioramaPortalState {
   x: number;
   y: number;
   label: string;
+  numeral?: string;
+  color?: number;
+  isReturn?: boolean;
+  cleared?: boolean;
+}
+
+export interface DioramaBreakableState {
+  id: string;
+  x: number;
+  y: number;
+  kind: 'barrel' | 'crate' | 'urn';
+  hp: number;
+  maxHp: number;
+  hurtFlash?: boolean;
 }
 
 export interface DioramaProjectileState {
@@ -127,6 +141,7 @@ export interface DioramaFrameState {
   lockedDoors: DioramaDoorState[];
   pickups: DioramaPickupState[];
   portals: DioramaPortalState[];
+  breakables?: DioramaBreakableState[];
   projectiles: DioramaProjectileState[];
   groundZones: DioramaGroundZoneState[];
 }

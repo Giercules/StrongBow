@@ -3,6 +3,7 @@ import { GAME_HEIGHT, GAME_WIDTH, PLAY_AREA_WIDTH, PLAY_AREA_X, TILE_SIZE } from
 import type { LevelData, ThemeId } from '../core/types';
 import { DIORAMA_THEMES, getToyMaterial } from './palettes';
 import {
+  createBreakableMesh,
   createChestMesh,
   createEnemyFigurine,
   createGeneratorMesh,
@@ -18,6 +19,7 @@ import {
   type HeroRig,
 } from './meshes';
 import { buildDioramaWorld, type BuiltWorld } from './worldBuilder';
+import { CORE_DUNGEON_MODELS, CORE_TOWN_MODELS, Models } from './ModelLibrary';
 import type { DioramaFrameState, DioramaMode } from './types';
 
 interface Particle {
@@ -70,7 +72,8 @@ export class DioramaEngine {
   private shrines = new Map<string, { group: THREE.Group; crystal: THREE.Mesh }>();
   private doors = new Map<string, THREE.Group>();
   private pickups = new Map<string, THREE.Group>();
-  private portals = new Map<string, { group: THREE.Group; swirl: THREE.Mesh }>();
+  private portals = new Map<string, { group: THREE.Group; swirl: THREE.Mesh; beacon: THREE.Mesh; outerRing: THREE.Mesh }>();
+  private breakables = new Map<string, THREE.Group>();
   private projectiles = new Map<string, THREE.Group>();
   private groundZones = new Map<string, THREE.Mesh>();
   private particles: Particle[] = [];
@@ -470,6 +473,7 @@ export class DioramaEngine {
   // LIVE GAMEPLAY DIORAMA
   // =========================================================================
   loadLevel(level: LevelData): void {
+    void Models.preload(level.town || level.overworld ? CORE_TOWN_MODELS : CORE_DUNGEON_MODELS);
     this.setMode('dungeon');
     if (this.currentLevelId === level.id && this.builtWorld) return;
 
@@ -500,6 +504,7 @@ export class DioramaEngine {
     this.doors.clear();
     this.pickups.clear();
     this.portals.clear();
+    this.breakables.clear();
     this.projectiles.clear();
     this.groundZones.clear();
     this.particles = [];
@@ -706,8 +711,13 @@ export class DioramaEngine {
       const wx = e.x / TILE_SIZE;
       const wz = e.y / TILE_SIZE;
       rig.group.position.set(wx, 0, wz);
-      if (Math.hypot(e.vx, e.vy) > 4) {
+      const eMoving = Math.hypot(e.vx, e.vy) > 4;
+      if (eMoving) {
         rig.group.rotation.y = Math.atan2(e.vx, e.vy);
+      }
+      if (rig.animHandle) {
+        rig.animHandle.play(eMoving ? 'run' : 'idle');
+        rig.animHandle.mixer.update(dt);
       }
       rig.bodyGroup.position.y = rig.isFloater
         ? 0.18 + Math.sin(t * 4.5 + wx) * 0.12
@@ -890,23 +900,60 @@ export class DioramaEngine {
       }
     }
 
-    // 10. Sync Portals
+    // 10. Sync Portals (color-coded swirling vortex + floating crystal beacon + 3D realm plaque)
     const seenPortals = new Set<string>();
     for (const p of state.portals) {
       seenPortals.add(p.id);
       let rig = this.portals.get(p.id);
       if (!rig) {
-        rig = createPortalMesh();
+        const plaque = p.isReturn
+          ? '↑ HEARTHWATCH'
+          : (p.numeral ? `${p.numeral} · ${p.label}` : p.label) + (p.cleared ? ' ✓' : '');
+        rig = createPortalMesh(p.color ?? 0xa855f7, plaque);
         this.portals.set(p.id, rig);
         this.entityGroup.add(rig.group);
       }
       rig.group.position.set(p.x / TILE_SIZE, 0, p.y / TILE_SIZE);
-      rig.swirl.rotation.z = t * 2.1;
+      rig.swirl.rotation.z = t * 2.4;
+      rig.outerRing.rotation.z = -t * 1.4;
+      const s = 0.94 + Math.sin(t * 4 + p.x) * 0.06;
+      rig.swirl.scale.set(s, s, 1);
+      rig.beacon.rotation.y = t * 2.6;
+      rig.beacon.position.y = 1.88 + Math.sin(t * 3.5 + p.x) * 0.1;
     }
     for (const [id, rig] of this.portals) {
       if (!seenPortals.has(id)) {
         this.entityGroup.remove(rig.group);
         this.portals.delete(id);
+      }
+    }
+
+    // 10b. Sync Breakable Dungeon Props (barrels, crates, crypt urns)
+    const seenBreak = new Set<string>();
+    for (const b of state.breakables ?? []) {
+      seenBreak.add(b.id);
+      let mesh = this.breakables.get(b.id);
+      if (!mesh) {
+        mesh = createBreakableMesh(b.kind);
+        this.breakables.set(b.id, mesh);
+        this.entityGroup.add(mesh);
+      }
+      mesh.position.set(b.x / TILE_SIZE, 0, b.y / TILE_SIZE);
+      if (b.hurtFlash) {
+        mesh.scale.set(1.18, 0.82, 1.18);
+        mesh.rotation.z = Math.sin(t * 50) * 0.2;
+      } else {
+        mesh.scale.x += (1 - mesh.scale.x) * 0.28;
+        mesh.scale.y += (1 - mesh.scale.y) * 0.28;
+        mesh.scale.z += (1 - mesh.scale.z) * 0.28;
+        mesh.rotation.z *= 0.8;
+      }
+    }
+    for (const [id, mesh] of this.breakables) {
+      if (!seenBreak.has(id)) {
+        this.spawnBurst(mesh.position.x, 0.42, mesh.position.z, 0xd4a373, 9, 2.8);
+        this.entityGroup.remove(mesh);
+        this.breakables.delete(id);
       }
     }
 

@@ -579,7 +579,8 @@ export class DungeonScene extends Phaser.Scene {
     npcId?: string;
     pickpocketed?: boolean;
   }[] = [];
-  private portals: { sprite: Phaser.GameObjects.Sprite; realmId: string; label: string; x: number; y: number }[] = [];
+  private portals: { sprite: Phaser.GameObjects.Sprite; realmId: string; label: string; x: number; y: number; isReturn?: boolean }[] = [];
+  private breakables: { id: string; x: number; y: number; kind: 'barrel' | 'crate' | 'urn'; hp: number; maxHp: number; hurtUntil: number }[] = [];
   private doors: { x: number; y: number; interiorId: string; label: string; dir?: 'north' | 'south' | 'east' | 'west'; comingSoon?: boolean }[] = [];
   private returnPortal: { x: number; y: number } | null = null;
   /** Suppress auto-door entry briefly after load so exits don't immediately re-enter. */
@@ -728,6 +729,36 @@ export class DungeonScene extends Phaser.Scene {
         d.health = 9999;
         this.monsters.push(d);
         this.monsterGroup.add(d);
+      }
+    }
+    if (!this.level.town && !this.level.overworld && !this.level.interior && this.players[0]) {
+      // Glowing Return Portal back to Hearthwatch Town near dungeon entrance
+      const px = Math.floor(this.players[0].x / TILE_SIZE);
+      const py = Math.floor(this.players[0].y / TILE_SIZE);
+      const offsets: [number, number][] = [[-2, 0], [2, 0], [0, -2], [0, 2], [-1, -1], [1, -1]];
+      for (const [ox, oy] of offsets) {
+        const rx = px + ox;
+        const ry = py + oy;
+        if (this.isWalkable(rx, ry)) {
+          const rc = this.tileCenter(rx, ry);
+          const spr = this.add.sprite(rc.x, rc.y, 'portal-sheet').play('portal').setScale(1.2).setDepth(rc.y).setTint(0x38bdf8);
+          this.portals.push({ sprite: spr, realmId: 'town', label: 'Hearthwatch Town', x: rx, y: ry, isReturn: true });
+          break;
+        }
+      }
+      // Interactive breakable KayKit barrels, crates & crypt urns along walkable dungeon edges
+      const kinds: ('barrel' | 'crate' | 'urn')[] = ['barrel', 'crate', 'urn'];
+      let bIdx = 0;
+      for (let ty = 2; ty < this.level.height - 2 && bIdx < 18; ty += 3) {
+        for (let tx = 2; tx < this.level.width - 2 && bIdx < 18; tx += 4) {
+          if (!this.isWalkable(tx, ty)) continue;
+          if (Math.hypot(tx - px, ty - py) < 3.5) continue;
+          const nearWall = !this.isWalkable(tx - 1, ty) || !this.isWalkable(tx + 1, ty) || !this.isWalkable(tx, ty - 1) || !this.isWalkable(tx, ty + 1);
+          if (!nearWall) continue;
+          const bc = this.tileCenter(tx, ty);
+          this.breakables.push({ id: 'brk_' + bIdx, x: bc.x, y: bc.y, kind: kinds[bIdx % kinds.length], hp: 25, maxHp: 25, hurtUntil: 0 });
+          bIdx++;
+        }
       }
     }
     this.doorGraceUntil = this.time.now + 1600;
@@ -1022,6 +1053,7 @@ export class DungeonScene extends Phaser.Scene {
     this.wispNextScout = 0;
     this.wispNextBark = 0;
     this.portals = [];
+    this.breakables = [];
     this.merchants = [];
     this.doors = [];
     this.returnPortal = null;
@@ -2330,21 +2362,21 @@ export class DungeonScene extends Phaser.Scene {
       npcs,
       chests: this.chests.map((c) => ({
         id: this.dioramaKey(c, 'chest'),
-        x: c.x,
-        y: c.y,
+        x: c.sprite.x,
+        y: c.sprite.y,
         opened: c.opened,
         locked: c.locked,
       })),
       shrines: this.shrines.map((s) => ({
         id: this.dioramaKey(s, 'shrine'),
-        x: s.x,
-        y: s.y,
+        x: s.sprite.x,
+        y: s.sprite.y,
         used: s.used,
       })),
       lockedDoors: this.lockedDoors.map((d) => ({
         id: this.dioramaKey(d, 'door'),
-        x: d.x,
-        y: d.y,
+        x: d.sprite.x,
+        y: d.sprite.y,
         open: d.open,
       })),
       pickups: this.pickups
@@ -2355,11 +2387,30 @@ export class DungeonScene extends Phaser.Scene {
           y: p.sprite.y,
           kind: p.kind,
         })),
-      portals: this.portals.map((p) => ({
-        id: this.dioramaKey(p, 'port'),
-        x: p.x,
-        y: p.y,
-        label: p.label,
+      portals: this.portals.map((p) => {
+        const idx = Content.levelOrder.indexOf(p.realmId);
+        const numerals = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+        const colors = [0xa855f7, 0xff6b24, 0x38bdf8, 0x4ade80, 0xfbbf24, 0xef4444, 0x14b8a6, 0x60a5fa, 0xc084fc, 0xfde047];
+        const ur = this.unlockedRealms();
+        return {
+          id: this.dioramaKey(p, 'port'),
+          x: p.sprite.x,
+          y: p.sprite.y,
+          label: p.label,
+          numeral: idx >= 0 ? numerals[idx] : undefined,
+          color: p.isReturn ? 0x38bdf8 : idx >= 0 ? colors[idx % colors.length] : 0xa855f7,
+          isReturn: !!p.isReturn,
+          cleared: idx >= 0 && idx < ur - 1,
+        };
+      }),
+      breakables: this.breakables.map((b) => ({
+        id: b.id,
+        x: b.x,
+        y: b.y,
+        kind: b.kind,
+        hp: b.hp,
+        maxHp: b.maxHp,
+        hurtFlash: time < b.hurtUntil,
       })),
       projectiles,
       groundZones: this.groundZones.map((z) => ({
@@ -4584,6 +4635,28 @@ export class DungeonScene extends Phaser.Scene {
 
   /** Shared radial damage for abilities: hurts monsters + generators in range.
    *  Returns the still-living foes struck so callers can layer extra effects. */
+  private hitBreakablesNear(x: number, y: number, radius: number, dmg: number, now: number): void {
+    for (let i = this.breakables.length - 1; i >= 0; i--) {
+      const b = this.breakables[i];
+      if (Phaser.Math.Distance.Between(x, y, b.x, b.y) > radius + 18) continue;
+      b.hp -= dmg;
+      b.hurtUntil = now + 180;
+      this.floatDamage(b.x, b.y - 12, dmg, false);
+      if (b.hp <= 0) {
+        this.breakables.splice(i, 1);
+        audio.sfx('hit');
+        DioramaEngine.get().spawnSpellBurst(b.x, b.y, 0xd4a373, 10, 3.0);
+        if (Math.random() < 0.72) {
+          const spr = this.add.sprite(b.x, b.y, 'pickup-coin').setDepth(b.y);
+          this.pickups.push({ sprite: spr, kind: 'coin', value: 12 + Math.floor(Math.random() * 18) });
+        } else {
+          const spr = this.add.sprite(b.x, b.y, 'pickup-potion').setDepth(b.y);
+          this.pickups.push({ sprite: spr, kind: 'potion', value: 0, itemId: 'health_potion' });
+        }
+      }
+    }
+  }
+
   private aoeHit(
     h: Hero,
     x: number,
@@ -7026,19 +7099,30 @@ export class DungeonScene extends Phaser.Scene {
     }
   }
 
-  private promptPortal(player: Hero, p: { realmId: string; label: string }): void {
-    const idx = Content.levelOrder.indexOf(p.realmId);
-    if (idx < 0 || idx >= this.unlockedRealms()) {
-      audio.sfx('ui_move');
-      this.showBark(`The gate to ${p.label} is sealed — clear the realm before it to break the seal.`, 5200);
-      return;
-    }
+  private promptPortal(player: Hero, p: { realmId: string; label: string; isReturn?: boolean }): void {
     if (this.dialogueUI.isOpen()) return;
     this.closeAllOverlays();
     audio.sfx('ui_select');
-    this.dialogueUI.open(player, p.label, 'a realm gate of the Undermaw', {
+    if (p.isReturn || p.realmId === 'town') {
+      this.dialogueUI.open(player, 'Hearthwatch Town', 'a shimmering sky-blue return gate', {
+        quest: {
+          line: 'Step back through the portal to Hearthwatch Town?',
+          action: {
+            label: 'RETURN',
+            fn: () => {
+              this.dialogueUI.close();
+              this.enterRealm('town', 'Hearthwatch Town');
+            },
+          },
+        },
+      });
+      return;
+    }
+    const idx = Content.levelOrder.indexOf(p.realmId);
+    const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][idx] ?? '';
+    this.dialogueUI.open(player, roman ? `Realm ${roman} · ${p.label}` : p.label, 'a glowing realm gate of the Undermaw', {
       quest: {
-        line: `Descend into ${p.label}? Steel yourself — the Undermaw does not forgive the unready.`,
+        line: `Descend into ${p.label}? Steel yourself — the Undermaw awaits.`,
         action: {
           label: 'DESCEND',
           fn: () => {
