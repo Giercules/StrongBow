@@ -110,12 +110,12 @@ export const C = {
   torchFlame2: '#c8360a',
 
   // ---- UI chrome (arcade cabinet: deep navy + hot gold + neon status) ----
-  hudBg: '#02040a',
-  hudPanel: '#080e1c',
-  hudPanel2: '#101a33',
-  hudBorder: '#ffd24a',
-  hudBorderDk: '#8a6418',
-  hudNeon: '#fff0b8',
+  hudBg: '#04060d',
+  hudPanel: '#0c1122',
+  hudPanel2: '#141e38',
+  hudBorder: '#d8b25c',
+  hudBorderDk: '#6e4e1e',
+  hudNeon: '#f6e1a4',
   ivy: '#2f9a48',
   ivyHi: '#5ee06a',
   ink: '#f4f7ff',

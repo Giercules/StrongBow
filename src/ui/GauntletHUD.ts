@@ -8,19 +8,19 @@ const PAD = 10;
 const INNER_W = W - PAD * 2;
 const PARTY_TOP = 50;
 // Leave room below generators for the controls box (keyboard list is tall).
-const PARTY_MAX_H = 220;
-const GEN_TOP = PARTY_TOP + PARTY_MAX_H + 8;
+const PARTY_MAX_H = 208;
+const GEN_TOP = PARTY_TOP + PARTY_MAX_H + 6;
 // Generator dots sit on their own row under the label so they never clip the frame.
 const GEN_BOX = 7;
 const GEN_GAP = 3;
-const GEN_SECTION_H = 42;
+const GEN_SECTION_H = 38;
 const CTRL_TOP = GEN_TOP + GEN_SECTION_H;
-const CTRL_TITLE_PAD = 17; // space for "CONTROLS" header before the first line
-const CTRL_PAD_BOT = 8;
-const CTRL_H_MIN = 100;
-const QUEST_GAP = 5;
+const CTRL_TITLE_PAD = 16; // space for "CONTROLS" header before the first line
+const CTRL_PAD_BOT = 7;
+const CTRL_H_MIN = 104;
+const QUEST_GAP = 6;
 /** Hard floor for objective block (label + ~2 lines + beat). */
-const QUEST_RESERVE = 78;
+const QUEST_RESERVE = 76;
 /** Inner bottom of the HUD panel content (above frame flourish). */
 const PANEL_INNER_BOTTOM = 522;
 const MAIN_H_BASE = 52;
@@ -168,7 +168,7 @@ export class GauntletHUD {
 
     this.ctrlTitle = this.mkText(PAD + 6, CTRL_TOP + 4, 10, C.hudBorder, { title: true, fontStyle: 'bold' });
     this.ctrlTitle.setText('CONTROLS');
-    this.ctrlText = this.mkText(PAD + 6, CTRL_TOP + CTRL_TITLE_PAD, 10, '#c4cad8', { lineSpacing: 3 });
+    this.ctrlText = this.mkText(PAD + 6, CTRL_TOP + CTRL_TITLE_PAD, 9, '#cdd4e4', { lineSpacing: 2 });
 
     this.questLabel = this.mkText(PAD, CTRL_TOP + CTRL_H_MIN + QUEST_GAP, 10, C.hudBorder, { title: true, fontStyle: 'bold' });
     this.questLabel.setText('OBJECTIVE');

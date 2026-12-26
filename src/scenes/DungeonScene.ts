@@ -496,6 +496,7 @@ export class DungeonScene extends Phaser.Scene {
   private lastRightDown = 0;
   private magicQueued = false;
 
+  private barkBg!: Phaser.GameObjects.Graphics;
   private barkText!: Phaser.GameObjects.Text;
 
   // ---- left-panel adventure log + Grok "Dungeon Master" feed ----
@@ -840,17 +841,22 @@ export class DungeonScene extends Phaser.Scene {
     });
     this.buildMinimap();
 
+    this.barkBg = this.add
+      .graphics()
+      .setScrollFactor(0)
+      .setDepth(DEPTH.BARK - 1)
+      .setAlpha(0);
     this.barkText = this.add
-      .text(PLAY_AREA_WIDTH / 2, GAME_HEIGHT - 40, '', {
+      .text(PLAY_AREA_WIDTH / 2, GAME_HEIGHT - 34, '', {
         fontFamily: 'MedievalSharp, "Trebuchet MS", cursive',
-        fontSize: '15px',
+        fontSize: '12px',
         color: '#ffe9a8',
         align: 'center',
-        wordWrap: { width: 520 },
-        stroke: '#000',
-        strokeThickness: 4,
+        wordWrap: { width: Math.max(320, PLAY_AREA_WIDTH - 48) },
+        stroke: '#05060c',
+        strokeThickness: 3,
       })
-      .setOrigin(0.5)
+      .setOrigin(0.5, 1)
       .setScrollFactor(0)
       .setDepth(DEPTH.BARK)
       .setAlpha(0);
@@ -1187,6 +1193,69 @@ export class DungeonScene extends Phaser.Scene {
       }
     }
 
+    /* shoreline-banks-upgrade */
+    // --- Sculpted river shoreline banks, overhanging grass, foam & grass/stone edge blending ---
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const tile = t[y][x];
+        const px = x * TILE_SIZE;
+        const py = y * TILE_SIZE;
+        if (tile === Tile.WATER) {
+          const nLand = y > 0 && t[y - 1][x] !== Tile.WATER && t[y - 1][x] !== Tile.VOID;
+          const sLand = y < H - 1 && t[y + 1][x] !== Tile.WATER && t[y + 1][x] !== Tile.VOID;
+          const wLand = x > 0 && t[y][x - 1] !== Tile.WATER && t[y][x - 1] !== Tile.VOID;
+          const eLand = x < W - 1 && t[y][x + 1] !== Tile.WATER && t[y][x + 1] !== Tile.VOID;
+          // North bank (earth/stone embankment dropping into water + overhanging turf lip)
+          if (nLand) {
+            bgCtx.fillStyle = '#3d3020';
+            bgCtx.fillRect(px, py - 3, TILE_SIZE, 3);
+            bgCtx.fillStyle = '#5a4832';
+            bgCtx.fillRect(px, py - 3, TILE_SIZE, 1);
+            // Grass overhang tufts
+            if (t[y - 1][x] === Tile.GRASS) {
+              for (let gx = 0; gx < TILE_SIZE; gx += 3) {
+                bgCtx.fillStyle = gx % 6 === 0 ? '#4d8236' : '#356026';
+                bgCtx.fillRect(px + gx, py - 4, 2, 2);
+              }
+            }
+          }
+          // South bank lip
+          if (sLand) {
+            bgCtx.fillStyle = '#4c3d2a';
+            bgCtx.fillRect(px, py + TILE_SIZE, TILE_SIZE, 2);
+            bgCtx.fillStyle = 'rgba(0,0,0,0.28)';
+            bgCtx.fillRect(px, py + TILE_SIZE + 2, TILE_SIZE, 2);
+          }
+          if (wLand) {
+            bgCtx.fillStyle = '#453624';
+            bgCtx.fillRect(px - 2, py, 2, TILE_SIZE);
+          }
+          if (eLand) {
+            bgCtx.fillStyle = '#453624';
+            bgCtx.fillRect(px + TILE_SIZE, py, 2, TILE_SIZE);
+          }
+        } else if (tile === Tile.FLOOR && this.level.town) {
+          // Subtle soft curb where stone plaza / road meets meadow grass
+          if (y > 0 && t[y - 1][x] === Tile.GRASS) {
+            bgCtx.fillStyle = 'rgba(28,44,18,0.32)';
+            bgCtx.fillRect(px, py, TILE_SIZE, 2);
+          }
+          if (y < H - 1 && t[y + 1][x] === Tile.GRASS) {
+            bgCtx.fillStyle = 'rgba(28,44,18,0.26)';
+            bgCtx.fillRect(px, py + TILE_SIZE - 2, TILE_SIZE, 2);
+          }
+          if (x > 0 && t[y][x - 1] === Tile.GRASS) {
+            bgCtx.fillStyle = 'rgba(28,44,18,0.26)';
+            bgCtx.fillRect(px, py, 2, TILE_SIZE);
+          }
+          if (x < W - 1 && t[y][x + 1] === Tile.GRASS) {
+            bgCtx.fillStyle = 'rgba(28,44,18,0.26)';
+            bgCtx.fillRect(px + TILE_SIZE - 2, py, 2, TILE_SIZE);
+          }
+        }
+      }
+    }
+
     const bgKey = 'level-bg';
     if (this.textures.exists(bgKey)) this.textures.remove(bgKey);
     this.textures.addCanvas(bgKey, bgCanvas);
@@ -1218,7 +1287,25 @@ export class DungeonScene extends Phaser.Scene {
         const tile = t[y][x];
         const c = this.tileCenter(x, y);
         if (tile === Tile.WATER) {
-          this.add.sprite(c.x, c.y, 'water-sheet').play('water').setDepth(DEPTH.FLOOR + 1);
+          /* water-shore-foam */
+          const ws = this.add.sprite(c.x, c.y, 'water-sheet').play('water').setDepth(DEPTH.FLOOR + 1);
+          ws.anims.setProgress(((x * 3 + y * 5) % 4) / 4);
+          const nLand = y > 0 && t[y - 1][x] !== Tile.WATER && t[y - 1][x] !== Tile.VOID;
+          const sLand = y < H - 1 && t[y + 1][x] !== Tile.WATER && t[y + 1][x] !== Tile.VOID;
+          if (nLand || sLand) {
+            const fg = this.add.graphics().setDepth(DEPTH.FLOOR + 2);
+            if (nLand) {
+              // Cast bank shadow onto upper water + soft foam ripple
+              fg.fillStyle(0x041220, 0.42);
+              fg.fillRect(c.x - 8, c.y - 8, 16, 4);
+              fg.fillStyle(0xbdeaff, 0.36);
+              fg.fillRect(c.x - 6 + ((x * 5) % 4), c.y - 4, 8, 1);
+            }
+            if (sLand) {
+              fg.fillStyle(0xbdeaff, 0.32);
+              fg.fillRect(c.x - 5 + ((x * 3) % 4), c.y + 6, 7, 1);
+            }
+          }
         } else if (tile === Tile.LAVA) {
           this.add.sprite(c.x, c.y, 'lava-sheet').play('lava').setDepth(DEPTH.FLOOR + 1);
           this.add.image(c.x, c.y, 'fx-glow-warm').setScale(1.6).setAlpha(0.4).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.FLOOR + 2);
@@ -1377,10 +1464,14 @@ export class DungeonScene extends Phaser.Scene {
           d.key === 'forge-furnace' || d.key === 'forge-hood' || d.key === 'hearth' ||
           d.key === 'potion-case' || d.key === 'bar-back';
         const s = this.add.image(dc.x, dc.y, d.key).setDepth(dc.y - 2).setScale(setPiece ? 1 : US);
-        const gw = setPiece ? 1 : cozyLighting ? 0.1 : 1;
-        const gScale = setPiece ? (d.key === 'hearth' || d.key.startsWith('forge-') ? 2.2 : 1.6) : cozyLighting ? 1.0 : 1.7;
-        const glow = this.add.image(dc.x, dc.y, glowDecor[d.key]).setScale(gScale).setAlpha(0.3 * gw).setBlendMode(Phaser.BlendModes.ADD).setDepth(dc.y - 3);
-        this.tweens.add({ targets: glow, alpha: { from: 0.18 * gw, to: 0.42 * gw }, scale: { from: gScale * 0.82, to: gScale * 1.18 }, duration: 1100 + Math.random() * 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        /* hd-decor-glow */
+        const isLamp = d.key === 'lamp-post' || d.key === 'hanging-lantern' || d.key === 'brazier';
+        const gw = setPiece ? 1 : isLamp ? (cozyLighting ? 0.65 : 1) : cozyLighting ? 0.22 : 1;
+        const hdKey = glowDecor[d.key] + '-hd';
+        const gScale = setPiece ? (d.key === 'hearth' || d.key.startsWith('forge-') ? 0.56 : 0.42) : isLamp ? 0.44 : cozyLighting ? 0.28 : 0.42;
+        const glowY = d.key === 'lamp-post' ? dc.y - 8 : dc.y;
+        const glow = this.add.image(dc.x, glowY, hdKey).setScale(gScale).setAlpha(0.36 * gw).setBlendMode(Phaser.BlendModes.ADD).setDepth(dc.y - 3);
+        this.tweens.add({ targets: glow, alpha: { from: 0.24 * gw, to: 0.48 * gw }, scale: { from: gScale * 0.9, to: gScale * 1.12 }, duration: 1200 + Math.random() * 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         // Heavy ground-fixed props (braziers, lamp-posts, idols) stay planted;
         // only genuinely floaty arcana (crystals, orbs, cogs) hover.
         if (!GROUNDED_GLOW.has(d.key)) this.floatBob(s);
@@ -4382,28 +4473,44 @@ export class DungeonScene extends Phaser.Scene {
     cv.width = W;
     cv.height = H;
     const c2 = cv.getContext('2d')!;
-    c2.fillStyle = 'rgba(10,12,20,0.6)';
+    c2.fillStyle = 'rgba(8,10,18,0.88)';
     c2.fillRect(0, 0, W, H);
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         const tile = t[y][x];
         if (tile === Tile.VOID) continue;
         c2.fillStyle =
-          tile === Tile.WALL ? '#39406a' : tile === Tile.EXIT ? '#ffd24a' : tile === Tile.LOCKED_DOOR ? '#c06bff' : '#7a86b0';
+          tile === Tile.WALL ? '#2d3558'
+          : tile === Tile.WATER ? '#1d6b9e'
+          : tile === Tile.GRASS ? '#3e6a32'
+          : tile === Tile.SAND ? '#b89a5a'
+          : tile === Tile.LAVA ? '#d9531e'
+          : tile === Tile.EXIT ? '#ffd24a'
+          : tile === Tile.LOCKED_DOOR ? '#c06bff'
+          : '#7d7564';
         c2.fillRect(x, y, 1, 1);
       }
     }
     const key = 'minimap-bg';
     if (this.textures.exists(key)) this.textures.remove(key);
     this.textures.addCanvas(key, cv);
-    const cw = 120;
+    const cw = 122;
     const ch = Math.round((cw * H) / W);
-    const px = PLAY_AREA_WIDTH - cw - 12;
-    const py = 12;
-    this.mmImage = this.add.image(px, py, key).setOrigin(0, 0).setScrollFactor(0).setDepth(DEPTH.OVERLAY - 6).setDisplaySize(cw, ch).setAlpha(0.82);
+    const px = PLAY_AREA_WIDTH - cw - 14;
+    const py = 14;
+    this.mmImage = this.add.image(px, py, key).setOrigin(0, 0).setScrollFactor(0).setDepth(DEPTH.OVERLAY - 6).setDisplaySize(cw, ch).setAlpha(0.9);
     const b = this.add.graphics().setScrollFactor(0).setDepth(DEPTH.OVERLAY - 5);
-    b.lineStyle(1, 0xcfa64e, 0.8);
-    b.strokeRect(px - 1, py - 1, cw + 2, ch + 2);
+    // Soft drop shadow + double burnished-gold bezel + corner rivets
+    b.fillStyle(0x000000, 0.45);
+    b.fillRoundedRect(px - 3, py - 2, cw + 8, ch + 8, 5);
+    b.lineStyle(3, 0x3a2812, 1);
+    b.strokeRoundedRect(px - 3, py - 3, cw + 6, ch + 6, 4);
+    b.lineStyle(1.5, 0xd4ad52, 0.95);
+    b.strokeRoundedRect(px - 1, py - 1, cw + 2, ch + 2, 3);
+    b.fillStyle(0xffe08a, 1);
+    for (const [rx, ry] of [[px - 2, py - 2], [px + cw, py - 2], [px - 2, py + ch], [px + cw, py + ch]]) {
+      b.fillRect(rx, ry, 2, 2);
+    }
     this.mmBorder = b;
     this.mmX = px;
     this.mmY = py;
@@ -7615,8 +7722,25 @@ export class DungeonScene extends Phaser.Scene {
     if (!text) return;
     // set-piece green (and any explicit non-default colour) carries into the log line
     this.pushLog(text, kind, color !== '#ffe9a8' ? { color } : {});
+    /* bark-pill-backdrop */
     if (!this.barkText) return;
+    this.barkText.setWordWrapWidth(Math.max(320, PLAY_AREA_WIDTH - 56), true);
+    this.barkText.setPosition(PLAY_AREA_WIDTH / 2, GAME_HEIGHT - 16);
     this.barkText.setText(text).setAlpha(1).setColor(color);
+    if (this.barkBg) {
+      const bw = Math.min(PLAY_AREA_WIDTH - 24, Math.ceil(this.barkText.width) + 26);
+      const bh = Math.ceil(this.barkText.height) + 12;
+      const bx = PLAY_AREA_WIDTH / 2 - bw / 2;
+      const by = GAME_HEIGHT - 16 - bh + 6;
+      this.barkBg.clear();
+      this.barkBg.fillStyle(0x070914, 0.84);
+      this.barkBg.fillRoundedRect(bx, by, bw, bh, 6);
+      this.barkBg.lineStyle(1.2, 0xcfa64e, 0.72);
+      this.barkBg.strokeRoundedRect(bx, by, bw, bh, 6);
+      this.barkBg.setAlpha(1);
+      this.tweens.killTweensOf(this.barkBg);
+      this.tweens.add({ targets: this.barkBg, alpha: 0, delay: Math.min(holdMs, 2600), duration: 700 });
+    }
     this.tweens.killTweensOf(this.barkText);
     this.tweens.add({ targets: this.barkText, alpha: 0, delay: Math.min(holdMs, 2600), duration: 700 });
   }
