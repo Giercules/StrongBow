@@ -125,3 +125,15 @@ body {
   0%, 100% { filter: drop-shadow(0 0 18px rgba(255, 210, 74, 0.45)) drop-shadow(0 0 32px rgba(255, 180, 40, 0.2)); }
   50% { filter: drop-shadow(0 0 28px rgba(255, 233, 160, 0.7)) drop-shadow(0 0 52px rgba(255, 200, 60, 0.35)); }
 }
+
+/* Portrait phone: place viewport cleanly in upper band below top bar so the
+   dedicated bottom thumb-control zone never obscures gameplay! */
+@media (orientation: portrait) {
+  #app {
+    align-items: flex-start;
+    padding-top: 10px;
+  }
+  #app canvas:not(#strongbow-3d-canvas) {
+    margin-top: 6px !important;
+  }
+}

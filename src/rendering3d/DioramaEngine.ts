@@ -595,17 +595,21 @@ export class DioramaEngine {
       }
       rig.group.rotation.y = targetYaw;
 
-      // Bouncy toy walk bob & foot swing
-      const moving = Math.hypot(h.vx, h.vy) > 8;
+      // Bouncy toy walk bob, foot swing & dynamic dash/roll tilt
+      const speed = Math.hypot(h.vx, h.vy);
+      const moving = speed > 8;
       if (moving) {
         const phase = t * 14;
         rig.bodyGroup.position.y = Math.abs(Math.sin(phase)) * 0.12;
-        rig.leftFoot.position.z = Math.sin(phase) * 0.11;
-        rig.rightFoot.position.z = -Math.sin(phase) * 0.11;
+        rig.leftFoot.position.z = Math.sin(phase) * 0.12;
+        rig.rightFoot.position.z = -Math.sin(phase) * 0.12;
+        // Lean forward cleanly during sprint/dash
+        rig.bodyGroup.rotation.x = speed > 200 ? 0.34 : 0.09;
       } else {
         rig.bodyGroup.position.y = Math.sin(t * 3.2) * 0.025;
         rig.leftFoot.position.z *= 0.8;
         rig.rightFoot.position.z *= 0.8;
+        rig.bodyGroup.rotation.x *= 0.8;
       }
 
       // Bow pull / weapon swing feedback
@@ -662,6 +666,14 @@ export class DioramaEngine {
       rig.bodyGroup.position.y = rig.isFloater
         ? 0.18 + Math.sin(t * 4.5 + wx) * 0.12
         : Math.abs(Math.sin(t * 10 + wx)) * (Math.hypot(e.vx, e.vy) > 5 ? 0.1 : 0.02);
+      const baseS = e.isBoss ? 1.65 : 0.96;
+      if (e.hurtFlash) {
+        rig.bodyGroup.scale.set(baseS * 1.24, baseS * 0.78, baseS * 1.24);
+      } else {
+        rig.bodyGroup.scale.x += (baseS - rig.bodyGroup.scale.x) * 0.25;
+        rig.bodyGroup.scale.y += (baseS - rig.bodyGroup.scale.y) * 0.25;
+        rig.bodyGroup.scale.z += (baseS - rig.bodyGroup.scale.z) * 0.25;
+      }
 
       if (rig.bossRing) {
         rig.bossRing.rotation.z = t * 1.4;

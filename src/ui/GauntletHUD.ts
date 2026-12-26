@@ -87,11 +87,11 @@ export class GauntletHUD {
   private buildChrome(): void {
     // Arcade cabinet side panel: deep navy, hot gold double-frame, neon corner pips.
     const g = this.scene.add.graphics().setDepth(0);
-    g.fillStyle(hexNum(C.hudBg), 1);
+    g.fillStyle(0x0b0d1a, 1);
     g.fillRect(0, 0, W, 540);
-    // inner panel with slight vertical sheen
-    g.fillStyle(hexNum(C.hudPanel), 1);
-    g.fillRect(4, 4, W - 8, 532);
+    // warm dark-velvet inner panel with subtle golden top sheen
+    g.fillStyle(0x15172a, 1);
+    g.fillRoundedRect(4, 4, W - 8, 532, 6);
     g.fillStyle(0xffffff, 0.045);
     g.fillRect(4, 4, W - 8, 90);
     g.fillStyle(0xffffff, 0.02);

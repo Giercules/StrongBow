@@ -4809,7 +4809,7 @@ export class DungeonScene extends Phaser.Scene {
     else this.chainBolt(owner, best, cd, time, chains - 1, hit);
   }
 
-  // ---- minimap ----
+  // ---- minimap (upgraded larger, crisp, road/shop/gate-readable RPG minimap) ----
   private buildMinimap(): void {
     const W = this.level.width;
     const H = this.level.height;
@@ -4818,43 +4818,93 @@ export class DungeonScene extends Phaser.Scene {
     cv.width = W;
     cv.height = H;
     const c2 = cv.getContext('2d')!;
-    c2.fillStyle = 'rgba(8,10,18,0.88)';
+    c2.fillStyle = 'rgba(12, 14, 26, 0.94)';
     c2.fillRect(0, 0, W, H);
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         const tile = t[y][x];
         if (tile === Tile.VOID) continue;
         c2.fillStyle =
-          tile === Tile.WALL ? '#2d3558'
-          : tile === Tile.WATER ? '#1d6b9e'
-          : tile === Tile.GRASS ? '#3e6a32'
-          : tile === Tile.SAND ? '#b89a5a'
-          : tile === Tile.LAVA ? '#d9531e'
+          tile === Tile.WALL ? '#3a4668'
+          : tile === Tile.WATER ? '#2ea8e0'
+          : tile === Tile.GRASS ? '#4ca84a'
+          : tile === Tile.SAND ? '#dcb673'
+          : tile === Tile.LAVA ? '#ef5a24'
+          : tile === Tile.POISON ? '#58c94b'
+          : tile === Tile.ICE ? '#8ee3ff'
           : tile === Tile.EXIT ? '#ffd24a'
-          : tile === Tile.LOCKED_DOOR ? '#c06bff'
-          : '#7d7564';
+          : tile === Tile.LOCKED_DOOR ? '#e879f9'
+          : '#8a8272';
         c2.fillRect(x, y, 1, 1);
+      }
+    }
+    // Paint cobblestone roads, bridges, fountain, shops & realm portals right onto the minimap!
+    for (const d of this.level.decor ?? []) {
+      const dx = Math.round(d.x);
+      const dy = Math.round(d.y);
+      if (d.key === 'road' || d.key === 'desert-road') {
+        c2.fillStyle = '#e8d8bc';
+        c2.fillRect(dx, dy, 1, 1);
+      } else if (d.key === 'bridge-plank') {
+        c2.fillStyle = '#c48148';
+        c2.fillRect(dx, dy, 1, 1);
+      } else if (d.key === 'fountain') {
+        c2.fillStyle = '#7dd3fc';
+        c2.fillRect(dx - 1, dy - 1, 3, 3);
+      } else if (d.key.startsWith('house-roof-')) {
+        c2.fillStyle = d.key.includes('red') ? '#e05555'
+          : d.key.includes('blue') ? '#4b86e8'
+          : d.key.includes('green') ? '#3ab56b'
+          : d.key.includes('teak') ? '#c47a40'
+          : '#7b8aa3';
+        c2.fillRect(dx, dy, 1, 1);
+      }
+    }
+    for (const s of this.level.spawns ?? []) {
+      if (s.kind === 'door') {
+        c2.fillStyle = '#fde047';
+        c2.fillRect(s.x - 1, s.y - 1, 2, 2);
+      } else if (s.kind === 'portal') {
+        c2.fillStyle = '#38bdf8';
+        c2.fillRect(s.x - 1, s.y - 1, 2, 2);
       }
     }
     const key = 'minimap-bg';
     if (this.textures.exists(key)) this.textures.remove(key);
     this.textures.addCanvas(key, cv);
-    const cw = 122;
-    const ch = Math.round((cw * H) / W);
-    const px = PLAY_AREA_WIDTH - cw - 14;
-    const py = 14;
-    this.mmImage = this.add.image(px, py, key).setOrigin(0, 0).setScrollFactor(0).setDepth(DEPTH.OVERLAY - 6).setDisplaySize(cw, ch).setAlpha(0.9);
+    const maxW = 166;
+    const maxH = 146;
+    let cw = maxW;
+    let ch = Math.round((cw * H) / W);
+    if (ch > maxH) {
+      ch = maxH;
+      cw = Math.round((ch * W) / H);
+    }
+    const px = PLAY_AREA_WIDTH - cw - 12;
+    const py = 12;
+    this.mmImage = this.add
+      .image(px, py, key)
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(DEPTH.OVERLAY - 6)
+      .setDisplaySize(cw, ch)
+      .setAlpha(0.94);
     const b = this.add.graphics().setScrollFactor(0).setDepth(DEPTH.OVERLAY - 5);
-    // Soft drop shadow + double burnished-gold bezel + corner rivets
-    b.fillStyle(0x000000, 0.45);
-    b.fillRoundedRect(px - 3, py - 2, cw + 8, ch + 8, 5);
-    b.lineStyle(3, 0x3a2812, 1);
-    b.strokeRoundedRect(px - 3, py - 3, cw + 6, ch + 6, 4);
-    b.lineStyle(1.5, 0xd4ad52, 0.95);
-    b.strokeRoundedRect(px - 1, py - 1, cw + 2, ch + 2, 3);
-    b.fillStyle(0xffe08a, 1);
-    for (const [rx, ry] of [[px - 2, py - 2], [px + cw, py - 2], [px - 2, py + ch], [px + cw, py + ch]]) {
-      b.fillRect(rx, ry, 2, 2);
+    // Warm velvet drop shadow + double burnished-gold RPG bezel + corner studs
+    b.fillStyle(0x090b16, 0.6);
+    b.fillRoundedRect(px - 4, py - 3, cw + 10, ch + 10, 6);
+    b.lineStyle(3.5, 0x3f2b14, 1);
+    b.strokeRoundedRect(px - 3, py - 3, cw + 6, ch + 6, 5);
+    b.lineStyle(1.8, 0xe2bc62, 0.98);
+    b.strokeRoundedRect(px - 1, py - 1, cw + 2, ch + 2, 4);
+    b.fillStyle(0xfff0b3, 1);
+    for (const [rx, ry] of [
+      [px - 2, py - 2],
+      [px + cw - 1, py - 2],
+      [px - 2, py + ch - 1],
+      [px + cw - 1, py + ch - 1],
+    ]) {
+      b.fillRect(rx, ry, 3, 3);
     }
     this.mmBorder = b;
     this.mmX = px;
@@ -4878,9 +4928,7 @@ export class DungeonScene extends Phaser.Scene {
     g.clear();
     const mapX = (wx: number): number => this.mmX + (wx / (this.level.width * TILE_SIZE)) * this.mmCW;
     const mapY = (wy: number): number => this.mmY + (wy / (this.level.height * TILE_SIZE)) * this.mmCH;
-    // Generators stay hidden until a hero explores near them, so each level is a
-    // hunt — only a few show at a time instead of the whole map being given away.
-    const REVEAL = 116; // px (~7 tiles) sight radius
+    const REVEAL = 132;
     for (const gn of this.generators) {
       if (!gn.alive) continue;
       if (!this.foundGens.has(gn)) {
@@ -4892,17 +4940,30 @@ export class DungeonScene extends Phaser.Scene {
         }
       }
       if (!this.foundGens.has(gn)) continue;
-      g.fillStyle(0xc06bff, 1);
-      g.fillRect(mapX(gn.x) - 1, mapY(gn.y) - 1, 2, 2);
+      g.fillStyle(0xd946ef, 1);
+      g.fillRect(mapX(gn.x) - 1.5, mapY(gn.y) - 1.5, 3, 3);
     }
     if (this.boss && this.bossAlive) {
-      g.fillStyle(0xe0392e, 1);
-      g.fillCircle(mapX(this.boss.x), mapY(this.boss.y), 2.5);
+      const bx = mapX(this.boss.x);
+      const by = mapY(this.boss.y);
+      g.fillStyle(0xffffff, 0.9);
+      g.fillCircle(bx, by, 4.2);
+      g.fillStyle(0xef4444, 1);
+      g.fillCircle(bx, by, 3.0);
     }
     for (const a of this.allies) {
       if (!a.alive) continue;
-      g.fillStyle(a.isPlayer ? 0x5fe06a : 0x4fa3ff, 1);
-      g.fillCircle(mapX(a.x), mapY(a.y), a.isPlayer ? 2.2 : 1.6);
+      const ax = mapX(a.x);
+      const ay = mapY(a.y);
+      if (a.isPlayer) {
+        g.fillStyle(0xffffff, 0.95);
+        g.fillCircle(ax, ay, 4.0);
+        g.fillStyle(0x22c55e, 1);
+        g.fillCircle(ax, ay, 2.8);
+      } else {
+        g.fillStyle(0x38bdf8, 1);
+        g.fillCircle(ax, ay, 2.2);
+      }
     }
   }
 

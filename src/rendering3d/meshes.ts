@@ -144,6 +144,36 @@ export function createHeroFigurine(classId: HeroClassId, isSummon = false): Hero
   skirt.castShadow = true;
   bodyGroup.add(skirt);
 
+  // Flowing ranger cloak / cape + shoulder clasp so hero silhouette pops from tilted camera
+  const capeColor =
+    classId === 'warden' ? 0x15803d : classId === 'vanguard' ? 0xb91c1c : classId === 'arcanist' ? 0x1d4ed8 : style.tunic;
+  const capeMat = getToyMaterial(capeColor, { roughness: 0.42, clearcoat: 0.35 });
+  const cape = new THREE.Mesh(GEO.box, capeMat);
+  cape.scale.set(0.38, 0.42, 0.08);
+  cape.position.set(0, 0.34, -0.22);
+  cape.rotation.x = 0.22;
+  cape.castShadow = true;
+  bodyGroup.add(cape);
+
+  // Gold shoulder collar / rim highlight
+  const collar = new THREE.Mesh(GEO.torus, trimMat);
+  collar.scale.set(0.22, 0.22, 0.14);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.set(0, 0.52, 0);
+  bodyGroup.add(collar);
+
+  // Subtle golden ground halo ring so the player always pops in combat
+  if (!isSummon) {
+    const halo = new THREE.Mesh(
+      GEO.torus,
+      new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.42 }),
+    );
+    halo.rotation.x = Math.PI / 2;
+    halo.scale.set(0.46, 0.46, 0.12);
+    halo.position.y = 0.03;
+    group.add(halo);
+  }
+
   // Belt + gold buckle
   const belt = new THREE.Mesh(GEO.cyl, bootMat);
   belt.scale.set(0.255, 0.075, 0.235);
@@ -511,13 +541,68 @@ export function createEnemyFigurine(enemyId: EnemyId, isBoss: boolean): EnemyRig
       bodyGroup.add(cog);
     }
 
-    // Weapon silhouette
-    const club = new THREE.Mesh(GEO.cyl, accentMat);
-    club.scale.set(0.055, 0.44, 0.055);
-    club.position.set(0.3, 0.44, 0.16);
-    club.rotation.x = 0.45;
-    club.castShadow = true;
-    bodyGroup.add(club);
+    // Distinct per-archetype silhouette accessories & weapons
+    if (pal.archetype === 'skel') {
+      // Shoulder pauldrons + skeletal bow or broadsword
+      for (const s of [-1, 1]) {
+        const pauld = new THREE.Mesh(GEO.sphereLow, accentMat);
+        pauld.scale.set(0.11, 0.09, 0.11);
+        pauld.position.set(s * 0.26, 0.5, 0);
+        bodyGroup.add(pauld);
+      }
+      const blade = new THREE.Mesh(GEO.box, accentMat);
+      blade.scale.set(0.06, 0.52, 0.1);
+      blade.position.set(0.32, 0.46, 0.18);
+      blade.rotation.x = 0.4;
+      blade.castShadow = true;
+      bodyGroup.add(blade);
+    } else if (pal.archetype === 'imp') {
+      // Leathery bat wings on back + fiery trident
+      const wingMat = getToyMaterial(0x7f1d1d, { roughness: 0.4, clearcoat: 0.3 });
+      for (const s of [-1, 1]) {
+        const wing = new THREE.Mesh(GEO.cone, wingMat);
+        wing.scale.set(0.18, 0.36, 0.05);
+        wing.position.set(s * 0.26, 0.5, -0.18);
+        wing.rotation.z = -s * 0.7;
+        wing.rotation.x = -0.25;
+        bodyGroup.add(wing);
+      }
+      const staff = new THREE.Mesh(GEO.cyl, accentMat);
+      staff.scale.set(0.045, 0.62, 0.045);
+      staff.position.set(0.32, 0.48, 0.16);
+      staff.rotation.x = 0.35;
+      bodyGroup.add(staff);
+    } else if (pal.archetype === 'mech') {
+      // Glowing cyan chest core + brass pauldrons + heavy warhammer
+      const core = new THREE.Mesh(GEO.sphereLow, glowEyeMat);
+      core.scale.setScalar(0.1);
+      core.position.set(0, 0.42, 0.24);
+      bodyGroup.add(core);
+      const hammer = new THREE.Mesh(GEO.box, accentMat);
+      hammer.scale.set(0.16, 0.22, 0.28);
+      hammer.position.set(0.34, 0.58, 0.24);
+      hammer.castShadow = true;
+      bodyGroup.add(hammer);
+    } else {
+      // Brute / Goblin / Knight: round shield on left + spiked axe/mace on right
+      const shield = new THREE.Mesh(GEO.cyl, getToyMaterial(0x64748b, { roughness: 0.35, metalness: 0.4 }));
+      shield.rotation.x = Math.PI / 2;
+      shield.scale.set(0.22, 0.06, 0.22);
+      shield.position.set(-0.32, 0.4, 0.16);
+      shield.castShadow = true;
+      bodyGroup.add(shield);
+
+      const club = new THREE.Mesh(GEO.cyl, accentMat);
+      club.scale.set(0.06, 0.48, 0.06);
+      club.position.set(0.32, 0.46, 0.16);
+      club.rotation.x = 0.45;
+      club.castShadow = true;
+      bodyGroup.add(club);
+      const maceHead = new THREE.Mesh(GEO.sphereLow, accentMat);
+      maceHead.scale.setScalar(0.13);
+      maceHead.position.set(0.32, 0.64, 0.26);
+      bodyGroup.add(maceHead);
+    }
   }
 
   let bossRing: THREE.Mesh | undefined;
@@ -592,35 +677,137 @@ export function createNpcFigurine(kind: 'merchant' | 'townsfolk' | 'bird' | 'but
     return g;
   }
 
-  // Townsfolk / Merchant chunky villager figurine
+  // Townsfolk / Merchant handcrafted Echoes-of-Wisdom villager figurines with distinct archetypes
   g.add(makeShadowDisc(0.95));
-  const robeColors = [0xef4444, 0x3b82f6, 0x10b981, 0xf59e0b, 0x8b5cf6, 0xec4899, 0x14b8a6];
-  const robeCol = kind === 'merchant' ? 0xd97706 : robeColors[variant % robeColors.length];
-  const robeMat = getToyMaterial(robeCol, { roughness: 0.4, clearcoat: 0.4 });
+  const archetype = kind === 'merchant' ? 0 : variant % 5;
+  // 0: Merchant (hat + pack), 1: Blacksmith (apron + hammer), 2: Guard (helm + spear),
+  // 3: Elder/Mystic (robes + glowing staff), 4: Tavern Keeper / Bard (vest + feathered cap)
+  const robeColors = [0xd97706, 0x7c2d12, 0x2563eb, 0x7c3aed, 0x10b981];
+  const robeCol = robeColors[archetype];
+  const robeMat = getToyMaterial(robeCol, { roughness: 0.38, clearcoat: 0.42 });
+  const woodMat = getToyMaterial(0x7c4a24, { roughness: 0.45 });
+  const steelMat = getToyMaterial(0xcbd5e1, { roughness: 0.25, metalness: 0.65, clearcoat: 0.6 });
+  const goldMat = getToyMaterial(0xffd24a, { roughness: 0.25, metalness: 0.5, clearcoat: 0.7 });
 
+  // Little boots
+  for (const s of [-1, 1]) {
+    const boot = new THREE.Mesh(GEO.sphereLow, woodMat);
+    boot.scale.set(0.09, 0.08, 0.11);
+    boot.position.set(s * 0.11, 0.08, 0.02);
+    g.add(boot);
+  }
+
+  // Tunic / Robe body
   const body = new THREE.Mesh(GEO.cone, robeMat);
   body.scale.set(0.28, 0.52, 0.26);
   body.position.y = 0.28;
   body.castShadow = true;
   g.add(body);
 
+  // Cute mittens
+  const skinMat = getToyMaterial(0xffd7ba, { roughness: 0.4 });
+  for (const s of [-1, 1]) {
+    const hand = new THREE.Mesh(GEO.sphereLow, skinMat);
+    hand.scale.setScalar(0.075);
+    hand.position.set(s * 0.24, 0.36, 0.12);
+    g.add(hand);
+  }
+
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 0.7, 0);
   g.add(headGroup);
   addCuteFace(headGroup, 0xffd7ba, 0.26);
 
-  const hat = new THREE.Mesh(GEO.cyl, getToyMaterial(kind === 'merchant' ? 0x7c2d12 : 0x5c4033, { roughness: 0.45 }));
-  hat.scale.set(0.32, 0.07, 0.32);
-  hat.position.set(0, 0.2, 0);
-  hat.castShadow = true;
-  headGroup.add(hat);
-
-  if (kind === 'merchant') {
-    const hatTop = new THREE.Mesh(GEO.sphereLow, getToyMaterial(0xfbbf24, { roughness: 0.3, clearcoat: 0.5 }));
-    hatTop.scale.set(0.2, 0.16, 0.2);
+  if (archetype === 0) {
+    // Merchant: wide brimmed hat + gold crown + leather travel pack
+    const brim = new THREE.Mesh(GEO.cyl, getToyMaterial(0x7c2d12, { roughness: 0.42 }));
+    brim.scale.set(0.36, 0.06, 0.36);
+    brim.position.set(0, 0.2, 0);
+    brim.castShadow = true;
+    headGroup.add(brim);
+    const hatTop = new THREE.Mesh(GEO.sphereLow, goldMat);
+    hatTop.scale.set(0.21, 0.17, 0.21);
     hatTop.position.set(0, 0.28, 0);
     headGroup.add(hatTop);
+    const pack = new THREE.Mesh(GEO.box, woodMat);
+    pack.scale.set(0.32, 0.34, 0.2);
+    pack.position.set(0, 0.38, -0.22);
+    pack.castShadow = true;
+    g.add(pack);
+  } else if (archetype === 1) {
+    // Blacksmith / Artisan: leather apron + iron hammer
+    const apron = new THREE.Mesh(GEO.box, getToyMaterial(0x451a03, { roughness: 0.5 }));
+    apron.scale.set(0.32, 0.38, 0.1);
+    apron.position.set(0, 0.26, 0.2);
+    g.add(apron);
+    const cap = new THREE.Mesh(GEO.sphereLow, getToyMaterial(0x5c4033, { roughness: 0.45 }));
+    cap.scale.set(0.28, 0.15, 0.28);
+    cap.position.set(0, 0.18, -0.02);
+    headGroup.add(cap);
+    const handle = new THREE.Mesh(GEO.cyl, woodMat);
+    handle.scale.set(0.04, 0.36, 0.04);
+    handle.position.set(0.28, 0.4, 0.14);
+    g.add(handle);
+    const headM = new THREE.Mesh(GEO.box, steelMat);
+    headM.scale.set(0.14, 0.12, 0.18);
+    headM.position.set(0.28, 0.58, 0.14);
+    g.add(headM);
+  } else if (archetype === 2) {
+    // Guard / Watchman: steel helm with crimson crest + upright spear
+    const helm = new THREE.Mesh(GEO.sphere, steelMat);
+    helm.scale.set(0.29, 0.22, 0.29);
+    helm.position.set(0, 0.12, -0.02);
+    helm.castShadow = true;
+    headGroup.add(helm);
+    const crest = new THREE.Mesh(GEO.box, getToyMaterial(0xef4444, { roughness: 0.35 }));
+    crest.scale.set(0.06, 0.18, 0.24);
+    crest.position.set(0, 0.3, -0.04);
+    headGroup.add(crest);
+    const spear = new THREE.Mesh(GEO.cyl, woodMat);
+    spear.scale.set(0.038, 1.05, 0.038);
+    spear.position.set(0.28, 0.55, 0.1);
+    g.add(spear);
+    const tip = new THREE.Mesh(GEO.cone, steelMat);
+    tip.scale.set(0.07, 0.2, 0.07);
+    tip.position.set(0.28, 1.14, 0.1);
+    g.add(tip);
+  } else if (archetype === 3) {
+    // Elder / Mystic: pointed wizard hood + crystal staff
+    const hood = new THREE.Mesh(GEO.cone, robeMat);
+    hood.scale.set(0.28, 0.42, 0.28);
+    hood.position.set(0, 0.34, -0.03);
+    headGroup.add(hood);
+    const staff = new THREE.Mesh(GEO.cyl, woodMat);
+    staff.scale.set(0.04, 0.88, 0.04);
+    staff.position.set(0.28, 0.46, 0.12);
+    g.add(staff);
+    const orb = new THREE.Mesh(GEO.sphereLow, new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+    orb.scale.setScalar(0.1);
+    orb.position.set(0.28, 0.94, 0.12);
+    g.add(orb);
+  } else {
+    // Tavern Keeper / Bard: jaunty feathered cap + bright vest collar
+    const cap = new THREE.Mesh(GEO.sphere, getToyMaterial(0xbe123c, { roughness: 0.38 }));
+    cap.scale.set(0.29, 0.17, 0.3);
+    cap.position.set(0, 0.16, -0.02);
+    headGroup.add(cap);
+    const feather = new THREE.Mesh(GEO.cone, goldMat);
+    feather.scale.set(0.045, 0.24, 0.03);
+    feather.position.set(0.2, 0.28, -0.04);
+    feather.rotation.z = -0.48;
+    headGroup.add(feather);
   }
+
+  // Floating friendly golden interact cue badge above town NPCs (visible from tilted camera!)
+  const cue = new THREE.Mesh(
+    GEO.octa,
+    new THREE.MeshBasicMaterial({ color: kind === 'merchant' ? 0xffe066 : 0x7dd3fc }),
+  );
+  cue.name = 'npc-cue';
+  cue.scale.set(0.11, 0.16, 0.11);
+  cue.position.set(0, 1.38, 0);
+  g.add(cue);
+
   return g;
 }
 

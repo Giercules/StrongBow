@@ -66,10 +66,11 @@ export function framedPanel(scene: Phaser.Scene, w: number, h: number, title: st
   const x0 = cx - w / 2;
   const y0 = cy - h / 2;
   // Arcade modal: deep plate, hot gold double-rail, neon hairline, title plaque.
-  g.fillStyle(hx(C.hudBg), 0.98);
-  g.fillRoundedRect(x0, y0, w, h, 8);
-  g.fillStyle(hx(C.hudPanel), 1);
-  g.fillRoundedRect(x0 + 4, y0 + 4, w - 8, h - 8, 6);
+  // Warm dark-velvet & burnished-gold toy-fantasy RPG modal frame
+  g.fillStyle(0x0c0e1c, 0.98);
+  g.fillRoundedRect(x0 - 2, y0 - 2, w + 4, h + 4, 10);
+  g.fillStyle(0x16182c, 1);
+  g.fillRoundedRect(x0 + 4, y0 + 4, w - 8, h - 8, 7);
   // soft top sheen
   g.fillStyle(0xffffff, 0.05);
   g.fillRoundedRect(x0 + 6, y0 + 6, w - 12, Math.min(48, h * 0.18), 4);
